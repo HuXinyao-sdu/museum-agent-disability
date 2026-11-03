@@ -228,6 +228,7 @@ const dict: Record<string, Entry> = {
     en: "A late-Shang bronze ritual vessel, the largest surviving square zun of its age—majestic in form, with four coiled-horn ram heads adorning its shoulders.",
   },
   g_title_all: { zh: "全部展品", en: "All Collections" },
+  g_hall_nav: { zh: "场馆导览", en: "Hall Guide" },
   g_count: { zh: "共 {n} 件", en: "{n} pieces" },
   hall_center: { zh: "中央大厅", en: "Central Hall" },
   hall_sub_center: { zh: "镇馆之宝", en: "Hall Treasures" },

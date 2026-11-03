@@ -52,6 +52,31 @@
     .card .img canvas { max-width: 90%; max-height: 90%; display: block; margin: 0 auto; object-fit: contain; }
     .card .info { padding: 12px 14px; background: rgba(18,14,10,0.9); }
     .card .era { font-size: 11px; color: #d9c59a; letter-spacing: 1px; }
+
+    /* —— 左侧场馆导览 —— */
+    #hall-nav {
+      position: fixed; left: 18px; top: 50%; transform: translateY(-50%);
+      width: 168px; z-index: 20; display: flex; flex-direction: column; gap: 4px;
+      padding: 12px 8px;
+      background: linear-gradient(180deg, rgba(24,18,12,0.82), rgba(16,12,9,0.88));
+      border: 1px solid var(--line); border-radius: 12px;
+      backdrop-filter: blur(10px);
+    }
+    #hall-nav .nav-title { font-size: 11px; letter-spacing: 3px; color: var(--gold); text-align: center; padding: 4px 0 8px; border-bottom: 1px solid var(--line); margin-bottom: 6px; }
+    .hall-nav-item {
+      display: flex; align-items: center; gap: 8px; width: 100%;
+      background: none; border: 1px solid transparent; border-radius: 8px;
+      padding: 7px 10px; cursor: pointer; text-align: left;
+      color: var(--ink-soft); font-family: inherit; font-size: 13px; letter-spacing: 1px;
+      transition: all 0.25s;
+    }
+    .hall-nav-item .glyph { width: 22px; height: 22px; border-radius: 50%; border: 1px solid rgba(201,169,97,0.3); color: var(--gold); display: grid; place-items: center; font-size: 11px; flex: none; }
+    .hall-nav-item:hover { color: var(--ink); background: rgba(201,169,97,0.08); }
+    .hall-nav-item.active { color: var(--gold); border-color: rgba(201,169,97,0.35); background: rgba(201,169,97,0.12); }
+    .hall-nav-item.active .glyph { border-color: var(--gold); background: rgba(201,169,97,0.15); }
+    @media (max-width: 1439px) {
+      #hall-nav { display: none; }
+    }
   </style>
 </head>
 <body>
@@ -82,8 +107,13 @@
     </nav>
   </header>
 
+  <aside id="hall-nav" aria-label="场馆导览">
+    <div class="nav-title" data-i18n="g_hall_nav">场馆导览</div>
+    <div id="hall-nav-list"></div>
+  </aside>
+
   <div class="feature">
-    <a href="/gallerydistract.html?id=siyangfangzun" class="feature-banner" style="text-decoration:none;color:inherit;">
+    <a href="/gallerydistract.html?id=siyangfangzun" class="feature-banner" id="hall-feature" style="text-decoration:none;color:inherit;">
       <span class="badge" data-i18n="g_badge">镇馆之宝</span>
       <h2>四羊方尊</h2>
       <p data-i18n="g_banner_desc">商代晚期青铜礼器，现存商代青铜方尊之中体型最大，造型雄奇，肩部四角卷角羊首栩栩如生。</p>
@@ -262,7 +292,8 @@
 
         // 场馆标题
         const hallTitle = document.createElement("div");
-        hallTitle.style.cssText = "grid-column: 1 / -1; margin: 24px 0 12px; padding: 0 4px; display: flex; align-items: center; gap: 12px;";
+        hallTitle.id = `hall-${hall.id}`;
+        hallTitle.style.cssText = "grid-column: 1 / -1; margin: 24px 0 12px; padding: 0 4px; display: flex; align-items: center; gap: 12px; scroll-margin-top: 96px;";
         hallTitle.innerHTML = `
           <span style="width:40px;height:40px;border-radius:50%;background:rgba(201,169,97,0.15);display:grid;place-items:center;color:#c9a961;font-size:18px;">${hall.glyph}</span>
           <div>
@@ -302,7 +333,54 @@
     }
 
     renderGallery();
-    document.addEventListener("langchange", renderGallery);
+    document.addEventListener("langchange", () => { renderGallery(); buildHallNav(); });
+
+    // ===== 左侧场馆导览：点击跳转到对应场馆图鉴处 =====
+    function buildHallNav() {
+      const list = document.getElementById("hall-nav-list");
+      if (!list) return;
+      list.innerHTML = "";
+      const anchors = [
+        { id: "hall-feature", glyph: "宝", label: t("g_badge") },
+        ...HALLS.map((h) => ({ id: `hall-${h.id}`, glyph: h.glyph, label: t(HALL_KEY[h.id] || "hall_center") })),
+      ];
+      anchors.forEach((item) => {
+        const btn = document.createElement("button");
+        btn.className = "hall-nav-item";
+        btn.dataset.target = item.id;
+        btn.innerHTML = `<span class="glyph">${item.glyph}</span><span>${item.label}</span>`;
+        btn.addEventListener("click", () => {
+          document.getElementById(item.id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+        });
+        list.appendChild(btn);
+      });
+      // 初始高亮
+      updateHallNavActive();
+    }
+
+    // 滚动时高亮当前所在场馆
+    let navTicking = false;
+    function updateHallNavActive() {
+      const navEl = document.getElementById("hall-nav");
+      if (!navEl) return;
+      const items = Array.from(navEl.querySelectorAll(".hall-nav-item"));
+      if (items.length === 0) return;
+      const targets = ["hall-feature", ...HALLS.map((h) => `hall-${h.id}`)];
+      const mark = 140;
+      let current = targets[0];
+      for (const id of targets) {
+        const el = document.getElementById(id);
+        if (el && el.getBoundingClientRect().top <= mark) current = id;
+      }
+      items.forEach((b) => b.classList.toggle("active", b.dataset.target === current));
+    }
+    window.addEventListener("scroll", () => {
+      if (navTicking) return;
+      navTicking = true;
+      requestAnimationFrame(() => { updateHallNavActive(); navTicking = false; });
+    }, { passive: true });
+
+    buildHallNav();
 
     // 创建共享离屏渲染器
     const scRenderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true, alpha: true });
