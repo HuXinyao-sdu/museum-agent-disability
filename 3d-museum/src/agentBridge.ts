@@ -741,7 +741,8 @@ function renderTheaterScript(script: string) {
         <button class="shadow-btn" id="shadow-stop" type="button" disabled>⏹ 停止</button>
       </div>
     </div>
-    <p class="agent-hint" style="margin-top:8px;font-size:11.5px;">${escapeHtml(charA.title)} × ${escapeHtml(charB.title)} · 皮影小剧场</p>`;
+    <p class="agent-hint" style="margin-top:8px;font-size:11.5px;">${escapeHtml(charA.title)} × ${escapeHtml(charB.title)} · 皮影小剧场</p>
+    <section class="news-bulletin" id="news-bulletin" hidden></section>`;
 
   // 生成两只可动影人（零显存，纯 SVG 骨架 + CSS/JS 关节动画）
   const leftSlot = kidsOutput.querySelector<HTMLDivElement>("#shadow-left");
@@ -799,10 +800,12 @@ function renderTheaterScript(script: string) {
   const stage = kidsOutput.querySelector<HTMLDivElement>("#shadow-stage");
   const controls = kidsOutput.querySelector<HTMLDivElement>("#shadow-controls");
 
-  // 若该文物已有电影化短片，在控制条上加「观看短片」入口（没有短片则什么都不做）
+  // 若该文物已有电影化短片，在控制条下方单独开一个「插播一条历史传讯」栏目（没有短片则整块隐藏）
+  const bulletin = kidsOutput.querySelector<HTMLElement>("#news-bulletin");
   void attachFilmMode({
     stage,
     controls,
+    mount: bulletin,
     artifactId: currentArtifact?.id ?? "",
     onEnter: () => stopShadowTheater(),
   });

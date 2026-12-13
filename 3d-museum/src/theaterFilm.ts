@@ -18,6 +18,8 @@ export type FilmFull = {
   file: string;
   duration: number;
   burnedCaptions?: boolean;
+  /** 成片自带音轨（旁白+配乐），播放时直接放视频声音，不再用 speechSynthesis 念 cues */
+  hasAudio?: boolean;
   cues?: { t: number; text: string }[];
 };
 
@@ -103,18 +105,22 @@ function bindChrome(args: {
   film: Film;
   fullBtn: HTMLButtonElement | null;
   soundBtn: HTMLButtonElement | null;
+  /** 成片自带音轨时，声音开关直接控 video.muted，不依赖浏览器语音 */
+  hasAudio?: boolean;
   onToggleSound: (on: boolean) => void;
   onClose?: () => void;
 }) {
   const { el, fullBtn, soundBtn } = args;
+  const hasAudio = !!args.hasAudio;
   const canSpeak = typeof window.speechSynthesis !== "undefined" && typeof SpeechSynthesisUtterance !== "undefined";
-  let soundOn = canSpeak && localStorage.getItem("film-sound") !== "off";
+  const usable = hasAudio || canSpeak;
+  let soundOn = usable && localStorage.getItem("film-sound") !== "off";
 
   const paintSound = () => {
     if (!soundBtn) return;
     soundBtn.textContent = soundOn ? "🔊" : "🔇";
-    soundBtn.disabled = !canSpeak;
-    soundBtn.style.opacity = canSpeak ? "1" : "0.35";
+    soundBtn.disabled = !usable;
+    soundBtn.style.opacity = usable ? "1" : "0.35";
   };
   paintSound();
 
@@ -214,7 +220,13 @@ function createSinglePlayer(
     film,
     fullBtn,
     soundBtn,
+    hasAudio: !!full.hasAudio,
     onToggleSound: (on) => {
+      if (full.hasAudio) {
+        video.muted = !on;
+        if (on) void video.play().catch(() => {});
+        return;
+      }
       if (on) {
         const idx = cueAt(video.currentTime);
         if (idx >= 0) chrome.speak(cues[idx].text);
@@ -225,6 +237,11 @@ function createSinglePlayer(
     onClose: opts.onClose,
   });
 
+  // 自带音轨的成片：声音就是视频本身，默认开声
+  if (full.hasAudio) video.muted = !chrome.isSoundOn();
+  // 未开播时先显示文物海报，避免一进去是黑场
+  if (film.anchor) video.poster = shotUrl(film.anchor);
+
   video.src = shotUrl(full.file);
   video.preload = "auto";
   video.load();
@@ -233,7 +250,7 @@ function createSinglePlayer(
     if (destroyed) return;
     const t = video.currentTime || 0;
     bar.style.width = `${Math.min(100, (t / (full.duration || video.duration || 1)) * 100)}%`;
-    if (!cues.length) return;
+    if (full.hasAudio || !cues.length) return; // 自带音轨：字幕与旁白都在视频里
     const idx = cueAt(t);
     if (idx !== cueIndex) {
       cueIndex = idx;
@@ -548,37 +565,45 @@ function escapeHtml(text: string) {
   });
 }
 
-// 在戏台上挂一个「影片模式」开关：有对应短片时出现，点击后整屏播放
+function fmtSec(n: number) {
+  return `${Math.round(n)} 秒`;
+}
+
+// 在戏台上挂一个「影片模式」入口：
+// - 传了 mount（独立栏目容器）就渲染成一张「插播一条历史传讯」的卡片，与皮影小剧场分开摆
+// - 没传就退回原来控制条上的按钮
 export async function attachFilmMode(args: {
   stage: HTMLElement | null;
   controls: HTMLElement | null;
   artifactId: string;
+  mount?: HTMLElement | null;
   onEnter?: () => void;
 }): Promise<void> {
-  const { stage, controls, artifactId } = args;
-  if (!stage || !controls || !artifactId) return;
+  const { stage, controls, artifactId, mount } = args;
+  if (!stage || !artifactId) return;
   const doc = await loadFilms();
   const film = findFilm(doc, artifactId);
-  if (!film || stage.querySelector(".film-launch")) return;
-
-  const btn = document.createElement("button");
-  btn.type = "button";
-  btn.className = "shadow-btn film-launch";
-  btn.dataset.filmId = film.id;
-  btn.textContent = `🎬 观看短片《${film.title}》`;
-  btn.title = `${film.artifactName} · ${film.era}`;
-  controls.appendChild(btn);
+  if (!film) return;
+  if (!mount && !controls) return;
+  if (stage.querySelector(".film-launch")) return;
 
   let player: FilmPlayerHandle | null = null;
 
-  const enter = () => {
+  const enter = (wantFullscreen = false) => {
     if (player) return;
     args.onEnter?.();
     player = createFilmPlayer(film, { onClose: close });
     stage.classList.add("film-on");
     stage.appendChild(player.el);
-    btn.disabled = true;
-    // 让 3D 展厅暂停渲染，把 GPU / CPU 让给视频
+    if (wantFullscreen) {
+      // 小窗里看片太挤，点播放就直接全屏（浏览器不允许时退化成放大）
+      try {
+        const p = player.el.requestFullscreen?.();
+        if (p && typeof p.catch === "function") p.catch(() => player?.el.classList.add("film-big"));
+      } catch {
+        player.el.classList.add("film-big");
+      }
+    }
     window.dispatchEvent(new CustomEvent("theater-film", { detail: { on: true } }));
     window.requestAnimationFrame(() => player?.play());
   };
@@ -587,11 +612,11 @@ export async function attachFilmMode(args: {
     player?.destroy();
     player = null;
     stage.classList.remove("film-on");
-    btn.disabled = false;
+    launchBtns.forEach((b) => (b.disabled = false));
     window.dispatchEvent(new CustomEvent("theater-film", { detail: { on: false } }));
   };
 
-  btn.addEventListener("click", enter);
+  const launchBtns: HTMLButtonElement[] = [];
 
   const onKey = (e: KeyboardEvent) => {
     if (e.key !== "Escape" || !player) return;
@@ -599,4 +624,51 @@ export async function attachFilmMode(args: {
     close();
   };
   window.addEventListener("keydown", onKey);
+
+  if (mount) {
+    const poster = film.anchor ? shotUrl(film.anchor) : "";
+    const charImg = film.character?.img ? shotUrl(film.character.img) : "";
+    mount.innerHTML = `
+      <div class="news-card">
+        <button class="news-poster" type="button" data-role="news-play" ${poster ? `style="background-image:url('${poster}')"` : ""}>
+          <span class="news-play-dot">▶</span>
+          <span class="news-poster-tag">插播 · 历史传讯</span>
+        </button>
+        <div class="news-body">
+          <div class="news-kicker"><i></i>插播一条历史传讯</div>
+          <h3 class="news-title">${escapeHtml(film.title)}</h3>
+          <p class="news-meta">${escapeHtml(film.artifactName)} · ${escapeHtml(film.era)}</p>
+          <p class="news-line">${escapeHtml(film.shots[0]?.caption ?? "")}</p>
+          <div class="news-foot">
+            <button class="news-play-btn" type="button" data-role="news-play2">▶ 播放短片 · ${fmtSec(film.full?.duration ?? 0)}</button>
+            ${charImg ? `<span class="news-cast" style="background-image:url('${charImg}')" title="${escapeHtml(film.character?.name ?? "")}"></span>` : ""}
+          </div>
+        </div>
+      </div>`;
+    mount.hidden = false;
+    mount.querySelectorAll<HTMLButtonElement>('[data-role^="news-play"]').forEach((b) => {
+      launchBtns.push(b);
+      b.addEventListener("click", (e) => {
+        e.stopPropagation();
+        enter(true);
+      });
+    });
+    return;
+  }
+
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "shadow-btn film-launch";
+  btn.dataset.filmId = film.id;
+  btn.textContent = `🎬 观看短片《${film.title}》`;
+  btn.title = `${film.artifactName} · ${film.era}`;
+  controls!.appendChild(btn);
+  launchBtns.push(btn);
+
+  const disableAll = () => launchBtns.forEach((b) => (b.disabled = true));
+  btn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    disableAll();
+    enter();
+  });
 }

@@ -2061,3 +2061,171 @@ h1 {
   opacity: 0;
   pointer-events: none;
 }
+
+/* —— 插播一条历史传讯：与皮影小剧场分开的独立短片栏目 —— */
+.news-bulletin {
+  margin-top: 14px;
+}
+
+.news-bulletin[hidden] {
+  display: none;
+}
+
+.news-card {
+  display: flex;
+  gap: 14px;
+  padding: 12px;
+  border: 1px solid rgba(216, 178, 106, 0.34);
+  border-radius: 10px;
+  background: linear-gradient(158deg, rgba(33, 24, 13, 0.94), rgba(15, 11, 7, 0.96));
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.38), inset 0 0 0 1px rgba(255, 226, 176, 0.04);
+}
+
+.news-poster {
+  position: relative;
+  flex: 0 0 172px;
+  height: 104px;
+  border: 0;
+  padding: 0;
+  border-radius: 8px;
+  background-color: #120d07;
+  background-size: cover;
+  background-position: center;
+  cursor: pointer;
+  overflow: hidden;
+  box-shadow: inset 0 0 26px rgba(0, 0, 0, 0.55);
+}
+
+.news-poster::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(8, 6, 3, 0.05) 40%, rgba(8, 6, 3, 0.72) 100%);
+}
+
+.news-play-dot {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 34px;
+  height: 34px;
+  margin: -17px 0 0 -17px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 1px solid rgba(247, 231, 198, 0.8);
+  background: rgba(10, 8, 4, 0.42);
+  color: #f7e7c6;
+  font-size: 12px;
+  padding-left: 2px;
+  backdrop-filter: blur(2px);
+  transition: transform 0.22s ease, background 0.22s ease;
+}
+
+.news-poster:hover .news-play-dot {
+  transform: scale(1.08);
+  background: rgba(216, 178, 106, 0.5);
+}
+
+.news-poster-tag {
+  position: absolute;
+  right: 8px;
+  bottom: 6px;
+  z-index: 1;
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  color: rgba(241, 195, 101, 0.9);
+}
+
+.news-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.news-kicker {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 11px;
+  letter-spacing: 0.16em;
+  color: #d8b26a;
+}
+
+.news-kicker i {
+  width: 16px;
+  height: 1px;
+  background: linear-gradient(90deg, rgba(216, 178, 106, 0), #d8b26a);
+}
+
+.news-title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: #f6e8c8;
+}
+
+.news-meta {
+  margin: 0;
+  font-size: 11.5px;
+  color: rgba(226, 208, 176, 0.62);
+}
+
+.news-line {
+  margin: 3px 0 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: rgba(240, 228, 204, 0.8);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.news-foot {
+  margin-top: auto;
+  padding-top: 6px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.news-play-btn {
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(241, 195, 101, 0.5);
+  background: rgba(241, 195, 101, 0.14);
+  color: #f1c365;
+  font-size: 12.5px;
+  cursor: pointer;
+  transition: background 0.2s ease, transform 0.2s ease;
+}
+
+.news-play-btn:hover {
+  background: rgba(241, 195, 101, 0.28);
+  transform: translateY(-1px);
+}
+
+.news-cast {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background-size: cover;
+  background-position: center 18%;
+  border: 1px solid rgba(216, 178, 106, 0.5);
+}
+
+@media (max-width: 560px) {
+  .news-card {
+    flex-direction: column;
+  }
+
+  .news-poster {
+    flex: none;
+    width: 100%;
+    height: 128px;
+  }
+}
