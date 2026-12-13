@@ -1,76 +1,150 @@
-# 3D 世界文物馆
+# 智识千面 · 有声无界 —— 数字博物馆平台
 
-把 53 件世界文物 3D 模型陈列进可漫游的开源数字博物馆。项目基于 Vite、TypeScript 和 Three.js，使用 OpenVGAL 的开源场地模板搭建中央中庭与多个分馆，再把 Echo 导出的文物模型按主题摆入展台。
+山东大学人工智能应用实践课程项目。把实体博物馆搬到网页里：3D 展厅可漫游，"文物会说话"的智能讲解员可提问，历史人物以皮影戏台的形式围绕真实馆藏文物对话，另有图鉴纹饰放大镜、文博小游戏与中英双语界面。
 
-这个仓库适合做数字文博展示、Three.js 场馆原型、3D 资产整理和开源展陈实验。
+前端是 Vite + TypeScript + Three.js 的单页应用，后端是一个零依赖的 Python 服务（`agent/museum-agent/server.py`），负责大模型问答、历史小剧场剧本生成与语音合成。
 
-## 项目亮点
+---
 
-- 真实馆内陈列：根页面不是 iframe 拼接，而是一个新的 Three.js 3D 博物馆场景。
-- 多分馆布局：青铜礼器馆、中国造像与瓷器馆、世界文明馆、自然标本馆、示例技术馆围绕中央中庭布置。
-- 53 件展品：从 Echo 导出包中提取模型和文物元数据，并在源码中生成可维护的展品清单。
-- 开源场地：使用 OpenVGAL Minimalist GLB 模板作为博物馆空间，并保留原始 MIT License。
-- 可维护工程：包含导入脚本、元数据提取脚本、生产构建和 Git 资源规则。
+## 一、功能模块
 
-## 仓库结构
+| 模块 | 页面 / 入口 | 说明 |
+| --- | --- | --- |
+| 3D 数字展厅 | `index.html` | Three.js 搭建中央中庭 + 多分馆，载入 53 件文物 GLB 模型，可漫游、点选展品查看信息 |
+| 馆藏图鉴 | `gallerylist.html` / `gallery.html` | 文物列表与详情，含年代、材质、纹饰说明与相关推荐 |
+| 纹饰放大镜 | 图鉴详情页 | 点击放大镜，在原图上叠加金线描出的纹饰轮廓（SVG 路径 + 热区），悬停显示纹饰名称与年代特征，ESC 退出 |
+| 智能讲解员 | 首页对话区 | 基于 `knowledge.json` 的检索增强问答，逐字输出、支持多轮追问 |
+| 皮影戏台 / 历史小剧场 | `puppet-hall.html` | 两位历史人物在展柜前围绕一件文物对话，2D 骨骼驱动皮影形象，含操纵杆与牵引线 |
+| 文物会说话 / 短片 | `film-test.html` | 文物旋转展示（24 帧序列）与宣传短片播放 |
+| 文博小游戏 | `games.html` | 拼图、纹饰配对、时间轴等互动玩法 |
+| 中英双语 | 全站 | `src/lang.ts` 统一词条，URL 参数与界面切换 |
+| 管理后台 | `model-studio.html` | 知识库导入、模型配置、馆藏数据维护 |
 
-- `public/echo/`：从 Echo 导出包解包出来的原始应用，包含 React/Three 运行产物、Draco 解码器和全部模型资源。
-- `public/venue/openvgal/`：来自 OpenVGAL 的 MIT 许可博物馆/画廊模板 GLB，用作中央中庭与多个分馆空间。
-- `src/`：可继续源码化维护的 Vite + TypeScript + Three.js 展馆逻辑，负责加载 53 件文物模型、分馆编组、展台陈列、巡展和交互。
-- `scripts/`：Echo 导出包导入和文物元数据提取工具。
-- `ATTRIBUTION.md`：第三方场地、模型与许可来源说明。
+## 二、技术栈
 
-## 开发
+- 前端：Vite 5、TypeScript、Three.js、原生 DOM / Canvas2D / SVG
+- 后端：Python 3.11+ 标准库 `http.server`，无第三方 Web 框架
+- 大模型：智谱开放平台（`glm-4-flash` 日常问答，`glm-4-plus` 剧场剧本，失败自动回退）
+- 语音：MiniMax TTS（`t2a_v2`，定制音色），带磁盘缓存与浏览器语音兜底
+
+## 三、目录结构
+
+```
+3d-museum/
+├─ index.html                 3D 展厅首页
+├─ gallerylist.html           馆藏图鉴列表
+├─ gallery.html               馆藏图鉴详情（含纹饰放大镜）
+├─ puppet-hall.html           皮影戏台 / 历史小剧场
+├─ games.html                 文博小游戏
+├─ film-test.html             短片与文物旋转预览
+├─ model-studio.html          管理后台（由后端托管）
+├─ src/
+│  ├─ main.ts                 展厅入口：场景、相机、展台、交互
+│  ├─ home.ts                 首页逻辑：讲解员对话、板块联动
+│  ├─ gallery.ts              图鉴列表与详情渲染
+│  ├─ patternLens.ts          纹饰放大镜：金线图层、热区、ESС 退出
+│  ├─ agentBridge.ts          前端 ↔ 后端桥接：问答、剧本、语音、字幕排期
+│  ├─ tts.ts                  语音播放与内存缓存、时长探测
+│  ├─ voiceProfiles.ts        13 位历史人物的音色参数表
+│  ├─ shadowPuppet.ts         皮影戏台主逻辑（角色调度、台词驱动动作）
+│  ├─ imagePuppet.ts          定妆图影人渲染、镜像与缩放
+│  ├─ puppetRig.ts            2D 骨骼定义与姿态插值
+│  ├─ puppetRods.ts           操纵杆与牵引线绘制（Canvas2D）
+│  ├─ puppetSkins.ts          影人皮肤 / 材质配置
+│  ├─ artifactSilhouette.ts   文物 24 帧旋转序列
+│  ├─ renderTurntable.ts      转台渲染
+│  ├─ stageBackdrop.ts        戏台背景分层
+│  ├─ theaterFilm.ts          短片合成与播放
+│  ├─ games.ts / games/       小游戏入口与规则、3D 拼图、时间轴
+│  ├─ worldArtifacts.ts       世界文物模型清单
+│  ├─ artifactManifest.ts     馆藏清单（由脚本生成）
+│  ├─ lang.ts                 中英词条
+│  └─ styles.css              全站样式
+├─ public/
+│  ├─ echo/assets/models/     Echo 导出的文物 GLB / 纹理
+│  ├─ echo/assets/puppets/    历史人物定妆图
+│  ├─ echo/assets/stages/     戏台场景图
+│  ├─ theater/                小剧场音频与素材
+│  └─ venue/openvgal/         OpenVGAL 博物馆场地模板（MIT）
+├─ agent/museum-agent/
+│  ├─ server.py               后端全部逻辑（路由、RAG、剧本、TTS、配置）
+│  ├─ data/knowledge.json     文物知识库（问答检索源）
+│  ├─ data/persona_notes.json 历史人物自称、口吻与可引用史实
+│  ├─ data/model-views.json   模型视角预设
+│  ├─ data/secrets.json       本地密钥（已 gitignore，不入库）
+│  ├─ data/tts-cache/         语音磁盘缓存（已 gitignore）
+│  ├─ static/                 后台与模型工作台页面
+│  └─ README.md               后端说明
+├─ tools/                     Python 辅助脚本
+│  ├─ theater_dryrun.py       剧本抽检（句数、禁词、自称混用）
+│  ├─ prerender_tts.py        剧本语音预渲染，把常用台词落盘缓存
+│  ├─ design_voice*.py        定制音色设计与批量试听
+│  ├─ verify_voices.py        音色正式链路验收与保活
+│  └─ build_film.py           短片合成
+└─ scripts/                   构建期脚本（文物清单生成、Echo 导入）
+```
+
+## 四、本地运行
+
+需要 Node.js 18+ 与 Python 3.11+。
 
 ```bash
+# 1. 前端
+cd 3d-museum
 npm install
-npm run dev
+npm run dev            # http://127.0.0.1:5173
+
+# 2. 后端（另开一个终端）
+cd 3d-museum/agent/museum-agent
+python server.py       # http://127.0.0.1:8300
 ```
 
-默认开发服务会运行在：
-
-- 分馆陈列入口：`http://127.0.0.1:5173/`
-- 原始 Echo 导出馆直达：`http://127.0.0.1:5173/echo/index.html`
-
-根页面会直接加载 `src/` 中维护的 Three.js 博物馆场景，并引用 `public/echo/assets/models/` 中的真实展品模型。
-
-## 开源场地来源
-
-- 场地模板来源：OpenVGAL, Open Virtual Gallery, `https://github.com/lbartworks/openvgal`
-- 许可：MIT License，副本保存在 `public/venue/openvgal/LICENSE`
-- 当前只拷贝了运行所需的 Minimalist 模板 GLB 与模板 catalog，没有引入 OpenVGAL 的完整工程。
-
-## 开源许可
-
-本项目源码以 MIT License 开源，见 `LICENSE`。
-
-第三方 3D 场地、模型、扫描数据和示例资源仍归各自作者或机构所有，并遵循它们自己的许可。发布、二次分发或商用前请阅读 `ATTRIBUTION.md`，其中包含 CC0、CC BY、CC BY-NC、CC BY-NC-SA、MIT 等不同来源说明。
-
-## 重新导入 Echo 导出包
-
-默认从项目根目录的 `3D 世界文物馆.exported.echo` 导入：
+前端默认请求 `http://127.0.0.1:8300`。一次启动前后端可以用：
 
 ```bash
-npm run import:echo
+npm run dev:all
 ```
 
-也可以指定另一个包：
+## 五、后端接口
 
-```bash
-ECHO_EXPORT="/path/to/app.exported.echo" npm run import:echo
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| POST | `/api/chat` | 讲解员问答，返回回答文本；携带历史对话支持多轮 |
+| GET | `/api/knowledge` | 读取知识库条目 |
+| POST | `/api/knowledge/import` | 导入知识库（后台使用） |
+| POST | `/api/theater` | 生成两位历史人物的对话剧本，字段 `character_a`、`character_b`、`topic`、`style`、`model?` |
+| POST | `/api/tts` | 语音合成，返回 mp3；带磁盘缓存，响应头 `X-TTS-Cache: hit/miss` |
+| GET/POST | `/api/config` | 读取 / 修改模型配置 |
+| GET | `/api/model-views` | 模型视角预设 |
+
+## 六、密钥配置
+
+`agent/museum-agent/data/secrets.json`（已加入 .gitignore）保存本地密钥：
+
+```json
+{
+  "minimax_api_key": "你的 MiniMax Key",
+  "ark_api_key": "可选的火山方舟 Key"
+}
 ```
 
-## 常用命令
+也可以用环境变量 `MINIMAX_API_KEY`、`ARK_API_KEY`。大模型配置在 `data/config.json`，字段说明：
 
-```bash
-npm run build
-npm run preview
-```
+- `model`：日常问答模型
+- `theater_model`：剧本主模型
+- `theater_escalate_model`：剧本质量兜底模型
+- `llm_provider`：`zhipu`（默认）或 `ark`（火山方舟豆包）
 
-## Git 维护建议
+没有配置密钥时，问答与剧场会退到本地模板，语音退到浏览器内置语音，页面仍可用。
 
-- 提交源码、配置、`package-lock.json` 和文档。
-- 不提交 `node_modules/`、`dist/`、本地 `.env*` 文件。
-- `public/echo/assets/models/*.bin` 是大模型资源，已经用 `.gitattributes` 标记为二进制并禁用 diff。
-- 当前单个模型文件均小于 GitHub 100MB 单文件限制；如果后续加入更大的 GLB/纹理资源，建议迁移到 Git LFS。
-- 每次改动后至少运行 `npm run build`，确认 TypeScript 和生产构建都能通过。
+## 七、第三方资源与许可
+
+- 场地模板：OpenVGAL（MIT），见 `public/venue/openvgal/LICENSE`
+- 文物模型与扫描数据：来源于 Echo 导出包与公开馆藏，各自遵循原许可，详见 `ATTRIBUTION.md`
+- 本项目源码：MIT，见 `LICENSE`
+
+## 八、常见问题
+
+1. 页面能开但讲解不出声：确认后端 8300 已启动；若 MiniMax 余额不足，会自动改用浏览器语音，建议先在系统里装中文语音包。
+2. 剧本生成慢或质量不稳：免费模型 `glm-4-flash` 速度约 10–40 秒，若连续两稿不合格会自动升级到 `theater_escalate_model`。
+3. 语音反复扣费：`/api/tts` 已按「音色 + 参数 + 文本」哈希落盘缓存，同一句只付一次费；也可用 `tools/prerender_tts.py` 提前把整场台词渲染成本地文件。

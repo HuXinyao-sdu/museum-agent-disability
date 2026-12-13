@@ -33,6 +33,13 @@ type Hall = {
   accent: string;
 };
 
+// 侧边栏是否正在播放电影化短片：播放时暂停 3D 渲染，避免抢 GPU 造成视频卡顿
+let filmPlaying = false;
+window.addEventListener("theater-film", (event) => {
+  const detail = (event as CustomEvent<{ on?: boolean }>).detail;
+  filmPlaying = Boolean(detail?.on);
+});
+
 const canvas = mustQuery<HTMLCanvasElement>("#museum-canvas");
 const exhibitList = mustQuery<HTMLDivElement>("#exhibit-list");
 const currentHall = mustQuery<HTMLParagraphElement>("#current-hall");
@@ -750,6 +757,11 @@ function bindEvents() {
 function animate() {
   requestAnimationFrame(animate);
   const now = performance.now();
+  // 侧边栏正在放短片时，暂停 3D 渲染，把 GPU 解码与主线程让给视频
+  if (filmPlaying) {
+    lastFrameTime = now;
+    return;
+  }
   const delta = Math.min((now - lastFrameTime) / 1000, 0.05);
   lastFrameTime = now;
   elapsedTime += delta;

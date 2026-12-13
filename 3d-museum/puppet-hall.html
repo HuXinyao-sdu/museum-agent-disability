@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>展厅链路复现</title>
+<link rel="stylesheet" href="/src/styles.css" />
+<style>
+  body { margin: 0; min-height: 100vh; background: #14100c; font-family: system-ui, sans-serif; color: #d7c8a8; }
+  #host { width: 254px; margin: 20px; }
+  #host.enlarged-host { width: 740px; }
+  #shadow-modal-mask { position: fixed; inset: 0; background: rgba(8,6,4,.82); display: flex; align-items: center; justify-content: center; z-index: 9999; }
+  .bar { margin: 12px 20px; font-size: 12px; }
+  button { margin-right: 6px; }
+</style>
+</head>
+<body>
+<div class="bar">
+  <button id="go">模拟流程（生成 → 3 秒后放大）</button>
+  <span id="log">idle</span>
+</div>
+<div id="host"></div>
+<div id="dump"></div>
+<script type="module">
+import { createImagePuppet } from "/src/imagePuppet.ts";
+
+const log = (s) => { document.getElementById("log").textContent = s; };
+
+const box = document.createElement("div");
+box.className = "shadow-box";
+box.innerHTML = `
+  <div class="shadow-stage" id="shadow-stage">
+    <div class="stage-screen" id="stage-screen">
+      <div class="shadow-figure left" id="shadow-left"></div>
+      <div class="shadow-figure right" id="shadow-right"></div>
+    </div>
+  </div>
+`;
+document.getElementById("host").appendChild(box);
+
+const leftSlot = box.querySelector("#shadow-left");
+const rightSlot = box.querySelector("#shadow-right");
+
+function boot() {
+  try {
+    const a = createImagePuppet({ name: "屈原", side: "left", heightRatio: 0.94 });
+    leftSlot.appendChild(a.el);
+    a.enter(0);
+    const b = createImagePuppet({ name: "秦始皇", side: "right", heightRatio: 0.94 });
+    rightSlot.appendChild(b.el);
+    b.enter(160);
+    window.__dbg = () => b.debugStats?.();
+    log("mounted");
+  } catch (err) {
+    log("ERR " + (err && err.message ? err.message : String(err)));
+    return;
+  }
+  setTimeout(() => {
+    const mask = document.createElement("div");
+    mask.id = "shadow-modal-mask";
+    document.body.appendChild(mask);
+    document.body.appendChild(box);
+    box.classList.add("enlarged");
+    log("expanded");
+    setTimeout(() => {
+      const dump = (tag, slot) => {
+        const fig = slot.querySelector(".ip-figure");
+        const cv = slot.querySelector("canvas");
+        if (!fig || !cv) return `${tag}: no fig`;
+        const fr = fig.getBoundingClientRect();
+        const cr = cv.getBoundingClientRect();
+        const cs = getComputedStyle(fig);
+        return `${tag}: fig ${fr.width.toFixed(0)}×${fr.height.toFixed(0)} cvCss ${cr.width.toFixed(0)}×${cr.height.toFixed(0)} bitmap ${cv.width}×${cv.height} ar ${cs.aspectRatio} h ${cs.height}`;
+      };
+      const stat = (tag, slot) => {
+        const cv = slot.querySelector("canvas");
+        if (!cv) return `${tag}:no-cv`;
+        const g = cv.getContext("2d");
+        const d = g.getImageData(0, 0, cv.width, cv.height).data;
+        let n = 0;
+        for (let i = 3; i < d.length; i += 4) if (d[i] > 8) n++;
+        const dump = document.getElementById("dump");
+        if (dump && tag === "R") {
+          const img = document.createElement("img");
+          img.src = cv.toDataURL();
+          img.style.cssText = "background:#333;border:1px solid #666;image-rendering:pixelated";
+          dump.appendChild(img);
+        }
+        return `${tag}:${n}px`;
+      };
+      log(`expanded | ${dump("L", leftSlot)} || ${dump("R", rightSlot)} || ${stat("L", leftSlot)} ${stat("R", rightSlot)} || ${JSON.stringify(window.__dbg?.())}`);
+    }, 1500);
+  }, 3000);
+}
+
+document.getElementById("go").addEventListener("click", boot);
+window.__noArm = new URLSearchParams(location.search).has("noarm");
+boot();
+</script>
+</body>
+</html>

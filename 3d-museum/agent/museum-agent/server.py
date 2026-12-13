@@ -6,6 +6,7 @@
 启动方式:  python server.py   （默认端口 8300，可用 python server.py 8080 修改）
 浏览器访问: http://localhost:8300
 """
+import hashlib
 import json
 import os
 import re
@@ -21,6 +22,8 @@ BASE = os.path.dirname(os.path.abspath(__file__))
 KB_FILE = os.path.join(BASE, "data", "knowledge.json")
 CONFIG_FILE = os.path.join(BASE, "data", "config.json")
 MODEL_VIEWS_FILE = os.path.join(BASE, "data", "model-views.json")
+PERSONA_NOTES_FILE = os.path.join(BASE, "data", "persona_notes.json")
+TTS_CACHE_DIR = os.path.join(BASE, "data", "tts-cache")
 STATIC_DIR = os.path.join(BASE, "static")
 PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8300
 LOCK = threading.Lock()
@@ -31,6 +34,7 @@ DEFAULT_CONFIG = {
     "model": "qwen-plus",
     "mode": "llm",          # llm=大模型RAG（有Key时） / local=本地检索
     "temperature": 0.3,
+    "theater_model": "glm-4-plus",  # 历史小剧场专用模型：写戏比 flash 稳，不可用时自动回退 model
 }
 
 
@@ -52,6 +56,111 @@ def save_config(cfg):
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(cfg, f, ensure_ascii=False, indent=2)
         os.replace(tmp, CONFIG_FILE)
+
+
+# ---------------- MiniMax 语音合成 ----------------
+# 密钥优先取环境变量 MINIMAX_API_KEY，其次取 data/secrets.json（已加入 .gitignore，不入库）
+SECRETS_FILE = os.path.join(BASE, "data", "secrets.json")
+MINIMAX_ENDPOINTS = [
+    "https://api.minimax.chat/v1/t2a_v2",
+    "https://api.minimaxi.com/v1/t2a_v2",
+]
+
+
+def _load_secrets():
+    if not os.path.exists(SECRETS_FILE):
+        return {}
+    try:
+        with open(SECRETS_FILE, "r", encoding="utf-8") as f:
+            return json.load(f)
+    except (json.JSONDecodeError, OSError):
+        return {}
+
+
+def minimax_api_key():
+    key = (os.environ.get("MINIMAX_API_KEY") or "").strip()
+    if key:
+        return key
+    return (_load_secrets().get("minimax_api_key") or "").strip()
+
+
+# ---------------- 大模型端点（智谱 / 火山方舟·豆包） ----------------
+ARK_BASE_URL = "https://ark.cn-beijing.volces.com/api/v3"
+ARK_DEFAULT_MODEL = "doubao-seed-1-6-250615"
+
+
+def ark_api_key():
+    key = (os.environ.get("ARK_API_KEY") or "").strip()
+    if key:
+        return key
+    return (_load_secrets().get("ark_api_key") or "").strip()
+
+
+def llm_target(cfg):
+    """返回 (base_url, api_key, 默认模型)。
+
+    config.llm_provider = "zhipu"（默认）走智谱 open.bigmodel.cn；
+    "ark" 走火山方舟（豆包），密钥取 secrets.json 的 ark_api_key 或环境变量 ARK_API_KEY。
+    """
+    provider = (cfg.get("llm_provider") or "zhipu").strip().lower()
+    if provider == "ark":
+        key = ark_api_key() or (cfg.get("api_key") or "")
+        return ARK_BASE_URL, key, (cfg.get("ark_model") or ARK_DEFAULT_MODEL)
+    return (
+        (cfg.get("base_url") or "").rstrip("/"),
+        (cfg.get("api_key") or "").strip(),
+        (cfg.get("model") or "qwen-plus"),
+    )
+
+def minimax_tts(text, voice_id, speed=1.0, pitch=0, emotion="neutral", model="speech-02-hd", timeout=30):
+    """调用 MiniMax t2a_v2，返回 mp3 字节。失败抛 RuntimeError（带 upstream 原因）。"""
+    key = minimax_api_key()
+    if not key:
+        raise RuntimeError("未配置 MINIMAX_API_KEY")
+
+    def _clamp(v, lo, hi, default):
+        try:
+            return max(lo, min(hi, float(v)))
+        except (TypeError, ValueError):
+            return default
+
+    body = {
+        "model": model,
+        "text": text,
+        "stream": False,
+        "voice_setting": {
+            "voice_id": voice_id or "female-chengshu",
+            "speed": _clamp(speed, 0.5, 2.0, 1.0),
+            "vol": 1.0,
+            "pitch": int(_clamp(pitch, -12, 12, 0)),
+            "emotion": emotion or "neutral",
+        },
+        "audio_setting": {"sample_rate": 32000, "bitrate": 128000, "format": "mp3"},
+    }
+    payload = json.dumps(body, ensure_ascii=False).encode("utf-8")
+    last_err = ""
+    for url in MINIMAX_ENDPOINTS:
+        req = urllib.request.Request(
+            url,
+            data=payload,
+            headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+            status = (data.get("base_resp") or {}).get("status_code", -1)
+            if status != 0:
+                last_err = f"{url} status={status} msg={(data.get('base_resp') or {}).get('status_msg')}"
+                continue
+            hex_audio = ((data.get("data") or {}).get("audio") or "").strip()
+            if not hex_audio:
+                last_err = f"{url} 未返回 audio"
+                continue
+            return bytes.fromhex(hex_audio)
+        except Exception as e:  # noqa: BLE001 网络/解析异常都尝试下一个域名
+            last_err = f"{url} {e}"
+    raise RuntimeError(f"MiniMax TTS 失败：{last_err}")
 
 # ---------------- 知识库存取 ----------------
 
@@ -295,17 +404,20 @@ def llm_complete(question, context_blocks, history, role=None, style="classic"):
             messages.append({"role": h["role"], "content": h["content"]})
     messages.append({"role": "user",
                      "content": f"知识库资料：\n{context}\n\n游客问题：{question}"})
+    base_url, api_key, model_name = llm_target(cfg)
+    if not api_key:
+        raise RuntimeError("未配置大模型 API Key")
     payload = json.dumps({
-        "model": cfg.get("model") or "qwen-plus",
+        "model": model_name,
         "messages": messages,
         "temperature": float(cfg.get("temperature") or 0.3),
     }).encode("utf-8")
     req = urllib.request.Request(
-        (cfg.get("base_url") or "").rstrip("/") + "/chat/completions",
+        base_url + "/chat/completions",
         data=payload,
         headers={
             "Content-Type": "application/json",
-            "Authorization": "Bearer " + cfg["api_key"],
+            "Authorization": "Bearer " + api_key,
         },
         method="POST",
     )
@@ -647,64 +759,356 @@ THEATER_TOPICS = [
 ]
 
 
-def theater_system_prompt(char_a, char_b, topic, style="classic"):
-    """为两位历史人物生成小剧场的系统提示词"""
-    def char_desc(c):
-        return (
-            f"【{c.get('title', '历史人物')}】"
-            f"时代：{c.get('era', '古代')}；"
-            f"身份：{c.get('identity', '')}；"
-            f"性格：{c.get('persona', '性格鲜明，言辞生动')}；"
-            f"经历：{c.get('content', '')}；"
-            f"名言：{'；'.join(c.get('quotes', []) or [])}"
-        )
+def load_persona_notes():
+    """人物经历锚点表：给剧本提供可引用的具体史实与口吻约束"""
+    try:
+        with open(PERSONA_NOTES_FILE, "r", encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:  # noqa: BLE001
+        return {}
 
-    lang_rule = (
-        "语言要口语化、像给小朋友讲故事一样生动有趣，句子短，多用感叹句和问句，"
-        "可以加拟声词和动作描写，适合中小学生理解，避免难懂文言。"
-        if style == "kids" else
-        "语言要符合各自的时代背景与人物性格，可适当文言化，有古风韵味。"
+
+def theater_system_prompt(char_a, char_b, topic, style="classic", focus=""):
+    """为两位历史人物生成小剧场的系统提示词（面向 glm-4-flash：规则短、条数少、带示范）"""
+    notes = load_persona_notes()
+
+    def char_desc(c):
+        n = notes.get(c.get("title", "")) or {}
+        lines = [
+            f"【{c.get('title', '历史人物')}】",
+            f"时代：{c.get('era', '古代')}",
+            f"身份：{c.get('identity', '')}",
+            f"性情：{c.get('persona', '')}",
+            f"生平：{c.get('content', '')}",
+        ]
+        anchors = n.get("anchors") or []
+        if anchors:
+            lines.append("可用史实：" + "；".join(anchors))
+        if n.get("tone"):
+            lines.append("口吻：" + n["tone"])
+        quotes = c.get("quotes") or []
+        if quotes:
+            lines.append("本人语句：" + "；".join(quotes))
+        return "\n".join(lines)
+
+    kids = style == "kids"
+    register_rule = (
+        "这是给孩子看的版本，可以说得浅白，每句不超过二十二字，但人物仍是真实的人。"
+        if kids else
+        "调子是历史正剧：克制、含蓄，像灯下低声说话。"
+    )
+    focus_rule = (
+        f"本场只许谈《{focus}》这一件器物：它的器形、纹饰、铭文、釉色、锈色、用途、来历。"
+        "不许换成别的器物，也不许只说“精美”“珍贵”这类空话。\n"
+        if focus else
+        "本场要谈一件具体的馆藏器物：说出它的器形、纹饰或铭文，说出它的用途和年代。\n"
     )
 
+    title_a = char_a.get("title", "甲")
+    title_b = char_b.get("title", "乙")
+    self_a = (notes.get(title_a) or {}).get("self") or "我"
+    self_b = (notes.get(title_b) or {}).get("self") or "我"
+
+    # 按材质给出“不许说错”的硬约束，模型最容易在器物材质上说漏
+    material_rule = ""
+    if focus:
+        bronze = ("青铜", "鼎", "尊", "彝", "爵", "觚", "卣", "簋", "豆", "剑", "戈", "镜", "钟")
+        porcelain = ("瓷", "釉", "窑", "洗", "碗", "盘", "瓶", "罐", "灯")
+        jade = ("玉", "璧", "琮", "圭", "璋")
+        if any(w in focus for w in bronze) and not any(w in focus for w in ("瓷", "釉")):
+            material_rule = ("这是青铜器：只能说范铸、合范、垫片、锈色、铜绿、铭文字口；"
+                             "绝对不许说釉色、开片、胎、青翠、玉质。\n")
+        elif any(w in focus for w in porcelain):
+            material_rule = ("这是瓷器：只能说釉色、开片、胎、圈足、窑口；"
+                             "绝对不许说锈、铜绿、范铸。\n")
+        elif any(w in focus for w in jade):
+            material_rule = ("这是玉器：只能说玉质、沁色、钻孔、抛光；"
+                             "绝对不许说釉、锈、范铸。\n")
+
     return (
-        f"你是一位精通历史的儿童剧编剧。请根据下方两位历史人物的资料，"
-        f"围绕主题「{topic}」创作一场适合皮影戏表演的对话小剧场。\n\n"
-        f"人物资料：\n{char_desc(char_a)}\n\n{char_desc(char_b)}\n\n"
-        "创作要求：\n"
-        "1）对话共 6—8 轮，两人交替发言，每轮一句话，不要太长；\n"
-        "2）严格使用第一人称，语言要符合人物的身份、性格与时代背景；\n"
-        f"3）{lang_rule}\n"
-        "4）对话必须符合两位人物的历史身份和所处时代，秦始皇不能说后世的事，李白不能聊宋代以后的典故，不能穿越；\n"
-        "5）通过对话自然展现文物的特点、历史故事和人物情感，要有互动感；\n"
-        "6）对话要有戏剧性，可包含好奇、赞叹、惊讶，但不得编造严重违背史实的内容；\n"
-        "7）开头用一句简短旁白交代场景；结尾用一句简短旁白收束；\n"
-        "8）严格使用纯文本，不要任何 Markdown 标记；\n"
-        "9）每句话标点正确，专有名词（人名、地名、文物名）不要断开；\n"
-        "10）输出格式（必须每句独占一行）：\n"
+        "你是博物馆皮影戏台的编剧，写两位历史人物在展柜前围绕一件文物说话的一场短戏。"
+        "观众来听历史，不是来听段子。\n"
+        f"这一场：{title_a}与{title_b}，主题「{topic}」。\n"
+        f"{focus_rule}\n"
+        f"人物档案：\n{char_desc(char_a)}\n\n{char_desc(char_b)}\n\n"
+        "规矩（违反任一条即不合格）：\n"
+        "1. 对白十句：两人各五句、一句一换；每句二十五到四十字，一句只说一件事。\n"
+        "2. 这是两个人当场说话，不是两段独白轮流念。每一句都要接住上一句："
+        "回答他、追问一句、或者反驳他，三选一；不许各说各话、另起新话题。\n"
+        "3. 全篇至少三处提问，而且必须由对方当场回答；至少两处反驳或纠正"
+        "（“不对”“未必”“你说反了”“这话我不认”）；“你”字至少出现四次，用来直接对着对方说。\n"
+        "4. 称谓：可以直呼对方的名号（叫对方“辛幼安”“稼轩”“易安”），但自己的姓名只能由对方叫出，"
+        "不许自称姓名。\n"
+        f"5. 自称固定：{title_a}说「{self_a}」，{title_b}说「{self_b}」，全文不许换。\n"
+        "6. 不许复述对方整句再加问号（“黄州？”“前后《赤壁赋》？”都不行）。"
+        "追问要提新问题。相邻两句不用同一个字开头（我、朕、吾、余）。\n"
+        "7. 禁现代口语：哈哈、哥们、兄弟、老铁、妹子、OK、太酷、绝了、加油、其实、"
+        "我觉得、说实话、难忘的时光、答案、意义、价值、梦想。不许写笑声，要笑只写动作。\n"
+        "8. 禁自报家门：不写“我，某某，字某”“吾乃某某”“朕乃某某”。\n"
+        "9. 禁抒情总结：不写人生、命运、千古、永恒、信念、灵魂、仿佛、不禁、"
+        "历史的洪流、千古佳话。只陈述事情、发问、应答，不评价、不升华。\n"
+        "10. 每人至少一处具体史实（年份、地名、战役、职官、著述），用自己的话讲成经历；"
+        "档案里没有的不编造，只讲本人时代及之前的事。\n"
+        "11. 器物要落到细节上：至少四句提到器物的具体部位或工艺（如腹部的饕餮纹、"
+        "圈足的弦纹、铭文的字口、釉面的开片），而且这些细节要成为两人争辩或追问的由头。\n"
+        f"{material_rule}"
+        "12. 每句必须是完整的话，句末用句号、问号或感叹号；不许写“我曾在杭州疏浚西湖时。”"
+        "这类只有半句就断掉的残句。\n"
+        "13. 自己没亲历的事，不许说成亲历。可以说“若这灯在黄州，或许照过我的雪堂”，"
+        "不许说“这尊曾伴我征战四方”。同一句式（如“尊之……”）全篇最多两次。\n"
+        "14. 不许把器物和自己的政绩硬扯在一起。反例：朕统一度量衡，此尊之圈足当与尺牍相合；"
+        "朕书同文，此铭文亦当符合。器物与经历的关系只能是见过、用过、听过、或据史推测，"
+        "拿不准就说不确定。\n"
+        "15. 不许把对方的事迹说成自己的。苏轼的事只能苏轼说（黄州、雪堂、赤壁赋、苏堤），"
+        "辛弃疾的事只能辛弃疾说。\n"
+        "16. 开场旁白只写画面（灯影、展台、器物），收尾旁白只写余味；旁白共两句，不许议论。\n"
+        f"17. 务必写满十句对白，不足十句视为未完成。{register_rule}\n\n"
+        "合格示范（题材不同，只学写法，注意一来一往）：\n"
+        "旁白：灯影落在展台，一只三足鼎的腹部泛着暗绿。\n"
+        f"{title_a}：你看这鼎腹的兽面纹，线条是用泥范一块块拼出来的。\n"
+        f"{title_b}：不对，兽面纹是整范翻出来的，拼的是鼎足和鼎身，你把这层看岔了。\n"
+        f"{title_a}：那你倒说说，鼎足内侧那几道细线，是做什么用的？\n"
+        f"{title_b}：那是合范时留的定位记，铸完就磨平了，没磨净的才留到今天。\n"
+        f"{title_a}：可见当年赶工，也有没做完的活。{title_b}，你见过这样的残件么？\n\n"
+        "输出（每句独占一行，纯文本，不要 Markdown，不要解释）：\n"
         "旁白：……\n"
-        f"{char_a.get('title', 'A')}：……\n"
-        f"{char_b.get('title', 'B')}：……\n"
-        "……\n"
+        f"{title_a}：……\n"
+        f"{title_b}：……\n"
+        "……（一直接到第十句，两人要一来一往）\n"
         "旁白：……"
     )
 
 
-def _llm_chat(messages, temperature=0.7):
+SCRIPT_BANNED = ["哈哈", "嘿嘿", "呵呵", "妹子", "姐们", "哥们", "老铁", "兄弟",
+                 "OK", "ok", "拜拜", "666", "太酷", "哇塞", "绝了", "加油", "打卡", "出圈",
+                 "其实", "我觉得", "说实话", "难忘的时光"]
+SCRIPT_SOFT = [
+    ("仿佛", "像"), ("千古佳话", "旧事"), ("佳话", "旧事"), ("永恒", "长久"),
+    ("历史的洪流", "旧事"), ("历史长河", "旧事"), ("时空交错", "灯影一晃"),
+    ("跨越千年", "隔了许多年"), ("穿越时空", "隔了些年"), ("命运无常", "世事难料"),
+    ("点缀", ""), ("信念", "念头"), ("灵魂", "心气"), ("灯塔", "灯"),
+    ("人生哲理", "道理"), ("千古绝唱", "好句"), ("绝唱", "好句"), ("传颂千古", ""),
+    ("共鸣千古", ""), ("千古", ""), ("叹为观止", ""), ("才情与命运", "这些事"),
+    ("难忘", ""), ("时光", "年岁"), ("梦想", "念想"), ("答案", "结果"),
+    ("意义", ""), ("价值", ""), ("感受", ""), ("记忆", "旧事"),
+    ("诉说着", "说着"), ("诉说", "说"), ("千年的故事", "旧事"), ("千年", "许多年"),
+    ("心旷神怡", ""), ("匠心独运", "好手艺"), ("温润而深沉", ""), ("清新脱俗", ""),
+    ("蕴含", "含"), ("令人", "让人"),
+    ("增添了", "多了"), ("增添", "多了"), ("多了了", "多了"),
+    ("岁月的痕迹", ""), ("岁月的印记", ""), ("历史的厚重感", ""), ("空气中弥漫", ""),
+    ("照亮前行的路", ""), ("书卷气", ""), ("意境", "气息"), ("增添", ""),
+    ("清雅之极", ""), ("独步天下", ""), ("异曲同工之妙", ""), ("可见一斑", ""),
+    ("异曲同工", ""), ("历史的见证", ""), ("历史的长河", ""), ("见证历史", ""),
+    ("跨越时空", "隔着年月"), ("慰藉心灵", ""), ("慰藉", ""), ("尘埃落定", ""),
+    ("你可知", "你说"), ("你可知晓", "你说"), ("你可知道", "你说"),
+    ("堪称一绝", ""), ("可见其用心良苦", ""), ("用心良苦", ""),
+    ("命运", "世事"), ("人生", "日子"),
+]
+
+
+def _clean_line(text, self_word):
+    """单句清洗：删现代词、归一自称、去掉自报家门、限长"""
+    t = text.strip()
+    for w in SCRIPT_BANNED:
+        t = t.replace(w, "")
+    for a, b in SCRIPT_SOFT:
+        t = t.replace(a, b)
+    if self_word == "朕":
+        # 只把作自称的“孤”改“朕”，避开孤独、孤高、孤儿这类词
+        t = re.sub(r"孤(?!独|高|儿|军|城|鸿|苦|寂|行|身)", "朕", t).replace("本宫", "朕")
+    # 自报家门：我，苏轼，字子瞻，号东坡居士，…… → 从正文开始
+    t = re.sub(r"^(?:我|朕|吾|贫僧|妾|妇好)[，,]?\s*[\u4e00-\u9fa5]{1,4}\s*[，,]\s*(?:字|号)[^，,]{1,10}\s*[，,]"
+               r"(?:\s*(?:又)?(?:字|号)[^，,]{1,10}\s*[，,])?", "", t)
+    t = re.sub(r"^(?:吾乃|朕乃|我乃|妾身|贫僧)[\u4e00-\u9fa5]{1,4}(?:是也|[,，。])", "", t)
+    # “朕为始皇帝，天下归一”这类自报身份，去掉前半截
+    t = re.sub(r"^(?:朕|我|吾)(?:乃|为)[\u4e00-\u9fa5]{1,5}(?:帝|王|后|将|僧)[，,]", "", t)
+    t = t.strip(" ，,")
+    # 砍掉句中的比喻尾巴：“……，像能映出……”“……，如同我心中的……”，整句只留事实部分
+    for _ in range(4):
+        m = re.search(r"[，,](?:像|如同|似|宛如|犹如|好比|正如|亦如|亦似|就像)[^。！？]*([。！？])", t)
+        if not m:
+            break
+        t = t[:m.start()] + m.group(1)
+    t = re.sub(r"如[^，。！？]{1,8}般", "", t)
+    # 现代计量单位（“1200度”）一律去掉
+    t = re.sub(r"\d{2,4}\s*(?:度|℃|摄氏度)(?:左右)?", "窑温", t)
+    # 句尾甩出去没人接的“你说犀尊背部的合范痕迹？”这类半截追问，收成陈述
+    t = re.sub(r"[，,]?你说[^，。！？]{0,14}？$", "。", t)
+    t = t.strip(" ，,")
+    if re.search(r"(时|后|的|而|与|在|有|是|为|对|从|把|将|和)[。！？]?$", t) and len(t) <= 46:
+        return ""
+    # 以逗号收尾的残句（“每一件文物都是，”）也算没写完
+    if t.endswith("，") or t.endswith(","):
+        return ""
+    # 名词性碎片（“此洗之釉色。”“圈足的弦纹。”）和过短残句，撑不起一句对白
+    if len(t) <= 12 and ("之" in t or "的" in t):
+        return ""
+    if len(t) <= 8:
+        return ""
+    # 超长只在句末截断，宁可略长也不砍成语
+    if len(t) > 46:
+        cut = max(t.rfind(p, 0, 46) for p in "。；！？")
+        if cut > 15:
+            t = t[:cut + 1]
+        else:
+            cut2 = max(t.rfind("，", 0, 46), t.rfind("、", 0, 46))
+            t = (t[:cut2] + "。") if cut2 > 20 else t
+    return t.strip()
+
+
+def sanitize_script(script, char_a, char_b, max_lines=10):
+    """剧本硬性清洗：只留两段旁白与十句对白，逐句去现代词、限定长度"""
+    notes = load_persona_notes()
+    titles = [char_a.get("title", ""), char_b.get("title", "")]
+    self_map = {t: (notes.get(t) or {}).get("self") or "我" for t in titles}
+    narrations, dialogues = [], []
+    for raw in (script or "").splitlines():
+        line = raw.strip().strip("*").replace("**", "")
+        if not line or "：" not in line:
+            continue
+        name, text = line.split("：", 1)
+        name, text = name.strip(), text.strip()
+        if not text:
+            continue
+        # 容忍“秦始皇（沉默）：”这类带动作的名字
+        name_core = re.sub(r"[（(].*?[）)]", "", name).strip()
+        if name_core.startswith("旁白"):
+            if re.fullmatch(r"[….。、；：！？\s]+", text) or len(text) < 8:
+                continue  # 模板占位“……”不要
+            narrations.append(text)
+        elif name_core in self_map:
+            cleaned = _clean_line(text, self_map[name_core])
+            if cleaned and len(cleaned) >= 4:
+                dialogues.append((name_core, cleaned))
+    if len(dialogues) > max_lines:
+        dialogues = dialogues[:max_lines]
+    # 去掉“汝窑？这铭文字体？”这种先复述对方再发问的开头，只留真正要问的部分
+    deduped = []
+    for name, text in dialogues:
+        if deduped:
+            prev = deduped[-1][1]
+            m = re.match(r"^([\u4e00-\u9fa5]{1,6})？", text)
+            if m and m.group(1) in prev:
+                text = text[m.end():].strip(" ，,")
+                if text and not text.endswith(("？", "。", "！")):
+                    text = text + "。"
+        if text and len(text) >= 6:
+            deduped.append((name, text))
+    dialogues = deduped
+    # 强制交替：出现同一人连说两句时，丢掉后一句，保证是一来一往
+    if dialogues:
+        expected = dialogues[0][0]
+        other = titles[0] if expected == titles[1] else titles[1]
+        strict = []
+        for name, text in dialogues:
+            if name == expected:
+                strict.append((name, text))
+                expected, other = other, expected
+        dialogues = strict
+    open_line = _clean_line(narrations[0], "我") if narrations else "灯影落下，案上的旧物静静躺着。"
+    close_line = _clean_line(narrations[-1], "我") if len(narrations) > 1 else "灯影渐暗，展台上一片安静。"
+    open_line = open_line.replace("《", "").replace("》", "")
+    close_line = close_line.replace("《", "").replace("》", "")
+    # 旁白不许以方位词或残句开头（“中，这尊青铜鸮尊……”）
+    for _bad in ("中，", "里，", "间，", "之上，", "之下，"):
+        if open_line.startswith(_bad):
+            open_line = open_line[len(_bad):]
+        if close_line.startswith(_bad):
+            close_line = close_line[len(_bad):]
+    if len(open_line) < 6:
+        open_line = "灯影落下，案上的旧物静静躺着。"
+    if len(close_line) < 6:
+        close_line = "灯影渐暗，展台上一片安静。"
+    parts = [f"旁白：{open_line}"] + [f"{n}：{t}" for n, t in dialogues] + [f"旁白：{close_line}"]
+    return "\n\n".join(parts)
+
+
+def count_dialogue(script):
+    """数对白句数（不算旁白）"""
+    n = 0
+    for line in (script or "").splitlines():
+        line = line.strip()
+        if line and "：" in line and not line.startswith("旁白"):
+            n += 1
+    return n
+
+
+ARTIFACT_DETAIL_WORDS = ("纹", "铭", "釉", "锈", "铜绿", "足", "腹", "耳", "口沿", "开片",
+                         "字口", "铸", "范", "胎", "彩", "刻", "錾", "缝", "底")
+
+
+def script_issues(script, focus=""):
+    """列出剧本的硬伤，用于判断要不要重写一稿"""
+    issues = []
+    lines = [l.strip() for l in (script or "").splitlines()
+             if l.strip() and "：" in l and not l.strip().startswith("旁白")]
+    if len(lines) < 10:
+        issues.append(f"对白只有 {len(lines)} 句，不足十句")
+    bodies = [l.split("：", 1)[1] for l in lines]
+    heads = [b[:3] for b in bodies]
+    for h in set(heads):
+        if h and heads.count(h) >= 4:
+            issues.append(f"多句以「{h}」开头，句式雷同")
+            break
+    echo = sum(1 for b in bodies if re.match(r"^[\u4e00-\u9fa5]{1,6}？", b))
+    if echo >= 3:
+        issues.append("多句先复述对方的话再加问号")
+    # 句末只剩半截（“……但你这形容。”“……这洗的用途。”）
+    tail = sum(1 for b in bodies if re.search(r"[，,][^，。！？]{1,5}。$", b))
+    if tail:
+        issues.append(f"有 {tail} 句以半截短语收尾")
+    # 交互：要有追问、要有称呼对方、要有反驳，否则就是各说各话
+    q_marks = sum(b.count("？") for b in bodies)
+    if q_marks < 3:
+        issues.append(f"只有 {q_marks} 处问句，两人没有互相追问")
+    if q_marks > 6:
+        issues.append(f"问句多达 {q_marks} 处，像在轮番审问，要有陈述和回答")
+    you = sum(b.count("你") for b in bodies)
+    if you < 4:
+        issues.append(f"“你”只出现 {you} 次，缺少当面说话的口吻")
+    retort = ("不对", "未必", "说反", "不认", "错了", "并非", "岂能", "不然", "怎么", "凭什么")
+    if sum(1 for b in bodies if any(w in b for w in retort)) < 2:
+        issues.append("没有反驳或纠正，两人像在轮流独白")
+    body_all = "".join(bodies)
+    if not any(w in body_all for w in ARTIFACT_DETAIL_WORDS):
+        issues.append("没有写到器物的具体部位或工艺")
+    # “尊之圈足”“尊之铭文”这类同一个字带出的排比句式，超过两次就算雷同
+    heads2 = [re.match(r"^(\S{1,2}之)", b) for b in bodies]
+    cnt = {}
+    for m in heads2:
+        if m:
+            cnt[m.group(1)] = cnt.get(m.group(1), 0) + 1
+    if cnt and max(cnt.values()) >= 3:
+        issues.append("同一“X之……”句式出现三次以上")
+    # 材质说错：青铜器不许说釉、开片；瓷器不许说锈、铜绿
+    if focus:
+        if any(w in focus for w in ("青铜", "鼎", "尊", "彝", "爵", "觚", "卣", "簋")) \
+                and not any(w in focus for w in ("瓷", "釉")):
+            if any(w in body_all for w in ("釉色", "釉面", "开片", "青翠", "胎骨")):
+                issues.append("青铜器被说成有釉色或开片")
+        elif any(w in focus for w in ("瓷", "釉", "窑")):
+            if any(w in body_all for w in ("铜绿", "锈色", "范铸")):
+                issues.append("瓷器被说成有铜绿或范铸")
+    return issues
+
+
+def _llm_chat(messages, temperature=0.7, model=None):
     """底层 OpenAI 兼容接口调用，直接传入 messages"""
     cfg = load_config()
-    if not cfg.get("api_key"):
+    base_url, api_key, model_name = llm_target(cfg)
+    if not api_key:
         raise RuntimeError("未配置 API Key")
     payload = json.dumps({
-        "model": cfg.get("model") or "qwen-plus",
+        "model": model or model_name,
         "messages": messages,
         "temperature": float(temperature),
     }).encode("utf-8")
     req = urllib.request.Request(
-        (cfg.get("base_url") or "").rstrip("/") + "/chat/completions",
+        base_url + "/chat/completions",
         data=payload,
         headers={
             "Content-Type": "application/json",
-            "Authorization": "Bearer " + cfg["api_key"],
+            "Authorization": "Bearer " + api_key,
         },
         method="POST",
     )
@@ -713,7 +1117,7 @@ def _llm_chat(messages, temperature=0.7):
     return data["choices"][0]["message"]["content"].strip().replace("**", "")
 
 
-def generate_theater(char_a_id, char_b_id, topic, style="classic"):
+def generate_theater(char_a_id, char_b_id, topic, style="classic", model=None):
     """生成两位历史人物的对话小剧场"""
     kb = load_kb()
     chars = [e for e in kb if e.get("category") == "历史人物"]
@@ -734,30 +1138,98 @@ def generate_theater(char_a_id, char_b_id, topic, style="classic"):
     if not topic:
         topic = "穿越时空的相遇"
 
-    system = theater_system_prompt(char_a, char_b, topic, style)
+    # 主题里若带了《文物名》，就把那件器物锁成本场唯一的实物
+    fm = re.search(r"《([^》]+)》", topic or "")
+    focus = fm.group(1).strip() if fm else ""
+    system = theater_system_prompt(char_a, char_b, topic, style, focus)
+    user_line = f"请围绕「{topic}」创作 {char_a['title']} 与 {char_b['title']} 的穿越对话小剧场。"
+    user_line += "两人要当场互相接话：有追问、有反驳、有回答，不要各自陈述。"
+    if focus:
+        user_line += f"两人只能围绕《{focus}》说话，不许换成别的器物。"
     messages = [
         {"role": "system", "content": system},
-        {"role": "user", "content": f"请围绕「{topic}」创作 {char_a['title']} 与 {char_b['title']} 的穿越对话小剧场。"}
+        {"role": "user", "content": user_line}
     ]
 
     cfg = load_config()
     use_llm = bool(cfg.get("api_key")) and (cfg.get("mode") or "llm") == "llm"
 
     if use_llm:
-        try:
-            script = _llm_chat(messages, temperature=0.7)
-        except RuntimeError as e:
-            raise RuntimeError(f"小剧场生成失败：{e}")
+        # 剧场优先用更适合写戏的模型（config.theater_model），不可用时回退到默认模型
+        order = []
+        for m in [model, cfg.get("theater_model"), cfg.get("model")]:
+            if m and m not in order:
+                order.append(m)
+        script, last_err = None, None
+        used_model = None
+        for m in order:
+            try:
+                script = _llm_chat(messages, temperature=0.5, model=m)
+                used_model = m
+                break
+            except Exception as e:  # noqa: BLE001
+                last_err = e
+        if not script:
+            raise RuntimeError(f"小剧场生成失败：{last_err}")
+        script = sanitize_script(script, char_a, char_b)
+        # 有硬伤（少句、句式雷同、材质说错、没写器物细节）就重写，最多重写两稿，取更好的
+        issues = script_issues(script, focus)
+        title_a, title_b = char_a.get("title", "甲"), char_b.get("title", "乙")
+        for _ in range(2):
+            if not issues:
+                break
+            try:
+                retry = messages + [{
+                    "role": "user",
+                    "content": (
+                        "上一稿不合格，问题：" + "；".join(issues) + "。\n"
+                        "请整场重写，严格按下面的行式输出，一行一句，共十句对白：\n"
+                        "旁白：（一句）\n"
+                        + "".join(f"{title_a if i % 2 == 0 else title_b}：（一句）\n" for i in range(10)) +
+                        "旁白：（一句）\n"
+                        "十句一句不能少；每句二十五到四十字；每句开头不许重复；"
+                        "不要先复述对方的话再加问号；至少四句写到器物的具体部位或工艺；"
+                        "每一句都要接住上一句，要有追问、有反驳，不许两人各说各话；"
+                        "“你”字至少四次；问句至少三处；"
+                        "不许把器物和自己的政绩硬扯在一起。"
+                    ),
+                }]
+                again = sanitize_script(
+                    _llm_chat(retry, temperature=0.65, model=used_model), char_a, char_b)
+                again_issues = script_issues(again, focus)
+                if (count_dialogue(again), -len(again_issues)) > (count_dialogue(script), -len(issues)):
+                    script, issues = again, again_issues
+                else:
+                    break
+            except Exception:  # noqa: BLE001
+                break
+
+        # 免费模型两稿都不合格时，升级到更强的模型兜一次（一场几分钱，只在必要时花）
+        esc = cfg.get("theater_escalate_model")
+        if issues and esc and esc != used_model:
+            try:
+                upgraded = sanitize_script(
+                    _llm_chat(messages, temperature=0.5, model=esc), char_a, char_b)
+                up_issues = script_issues(upgraded, focus)
+                if (count_dialogue(upgraded), -len(up_issues)) > (count_dialogue(script), -len(issues)):
+                    script = upgraded
+            except Exception:  # noqa: BLE001
+                pass
     else:
-        # 本地模式：返回一个基于资料的固定模板，保证无 Key 也能体验
+        # 本地模式：无 Key 时的兜底剧本，只用档案里的原话与史实，不加调侃
         a, b = char_a, char_b
+        notes = load_persona_notes()
+        qa = (a.get("quotes") or [a.get("content", "")[:40]])[0]
+        qb = (b.get("quotes") or [b.get("content", "")[:40]])[0]
+        anchors_a = (notes.get(a.get("title", "")) or {}).get("anchors") or []
+        anchors_b = (notes.get(b.get("title", "")) or {}).get("anchors") or []
         script = (
-            f"旁白：时空之门缓缓打开，{a['title']}与{b['title']}在博物馆的长廊中相遇了。\n\n"
-            f"{a['title']}：吾乃{a['title']}，{a['era']}之人，{a['identity']}。\n\n"
-            f"{b['title']}：久仰大名，我是{b['title']}，{b['era']}之人，{b['identity']}。\n\n"
-            f"{a['title']}：{a['content'][:80]}…\n\n"
-            f"{b['title']}：{b['content'][:80]}…\n\n"
-            f"旁白：两人相视一笑，历史的河流在此刻交汇。"
+            f"旁白：灯影落下，{a['title']}与{b['title']}隔着一件旧物相对而立。\n\n"
+            f"{a['title']}：{qa}\n\n"
+            f"{b['title']}：{qb}\n\n"
+            f"{a['title']}：{(anchors_a[0] if anchors_a else a['content'][:40])}。今人看它，看的是我们那时的日子。\n\n"
+            f"{b['title']}：{(anchors_b[0] if anchors_b else b['content'][:40])}。器物留下来了，人却都散了。\n\n"
+            f"旁白：灯影渐收，两段相距千年的沉默落在同一方展台上。"
         )
 
     def _profile(c):
@@ -934,21 +1406,84 @@ class Handler(BaseHTTPRequestHandler):
                     data.get("character_a", ""),
                     data.get("character_b", ""),
                     data.get("topic", ""),
-                    style=data.get("style") or "classic"
+                    style=data.get("style") or "classic",
+                    model=data.get("model") or None
                 )
                 self.send_json({"ok": True, **res})
             except RuntimeError as e:
                 self.send_json({"error": str(e)}, 400)
         elif path == "/api/tts":
-            # Edge TTS 多音色合成（命令行方式，避免线程内 asyncio 问题）
+            # 语音合成：provider=minimax 走云端音色；否则 / 失败时回退 Edge TTS
             import subprocess
             import tempfile
             text = data.get("text", "").strip()
             voice = data.get("voice", "zh-CN-YunxiNeural")
             rate = data.get("rate", "+0%")
+            provider = (data.get("provider") or "").strip().lower()
             if not text:
                 self.send_json({"error": "empty text"}, 400)
                 return
+            if provider == "minimax" or (not provider and minimax_api_key()):
+                if minimax_api_key():
+                    vid = data.get("voice_id") or data.get("voice") or "female-chengshu"
+                    try:
+                        speed = float(data.get("speed", 1.0) or 1.0)
+                        pitch = int(data.get("pitch", 0) or 0)
+                    except (TypeError, ValueError):
+                        speed, pitch = 1.0, 0
+                    emotion = data.get("emotion") or "neutral"
+                    model = data.get("model") or "speech-02-hd"
+                    # 音频落盘缓存：同一句同一音色只向 MiniMax 付一次费
+                    key = hashlib.sha1(
+                        f"{vid}|{speed}|{pitch}|{emotion}|{model}|{text}".encode("utf-8")
+                    ).hexdigest()[:24]
+                    cache_path = os.path.join(TTS_CACHE_DIR, key + ".mp3")
+                    if os.path.exists(cache_path) and os.path.getsize(cache_path) > 1024:
+                        with open(cache_path, "rb") as f:
+                            audio = f.read()
+                        self.send_response(200)
+                        self.send_header("Content-Type", "audio/mpeg")
+                        self.send_header("Content-Length", str(len(audio)))
+                        self.send_header("X-TTS-Cache", "hit")
+                        self.send_header("Access-Control-Allow-Origin", "*")
+                        self.send_header("Access-Control-Expose-Headers", "X-TTS-Cache")
+                        self.end_headers()
+                        self.wfile.write(audio)
+                        return
+                    try:
+                        audio = minimax_tts(
+                            text, vid,
+                            speed=speed,
+                            pitch=pitch,
+                            emotion=emotion,
+                            model=model,
+                        )
+                        try:
+                            os.makedirs(TTS_CACHE_DIR, exist_ok=True)
+                            tmp_path = cache_path + ".tmp"
+                            with open(tmp_path, "wb") as f:
+                                f.write(audio)
+                            os.replace(tmp_path, cache_path)
+                        except OSError as e:
+                            sys.stderr.write(f"[tts] 缓存写入失败：{e}\n")
+                        self.send_response(200)
+                        self.send_header("Content-Type", "audio/mpeg")
+                        self.send_header("Content-Length", str(len(audio)))
+                        self.send_header("X-TTS-Cache", "miss")
+                        self.send_header("Access-Control-Allow-Origin", "*")
+                        self.send_header("Access-Control-Expose-Headers", "X-TTS-Cache")
+                        self.end_headers()
+                        self.wfile.write(audio)
+                        return
+                    except Exception as e:  # noqa: BLE001
+                        sys.stderr.write(f"[tts] MiniMax 失败：{e}\n")
+                        if provider == "minimax":
+                            self.send_json({"error": f"minimax tts failed: {e}"}, 502)
+                            return
+                        # 未显式指定 provider 时静默回退 edge-tts
+                elif provider == "minimax":
+                    self.send_json({"error": "未配置 MINIMAX_API_KEY"}, 503)
+                    return
             try:
                 tmp = tempfile.NamedTemporaryFile(suffix=".mp3", delete=False)
                 tmp.close()
@@ -973,7 +1508,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json({"error": f"tts failed: {e}"}, 500)
         elif path == "/api/config":
             cfg = load_config()
-            for k in ("base_url", "model", "mode", "temperature"):
+            for k in ("base_url", "model", "mode", "temperature", "theater_model",
+                      "theater_escalate_model", "llm_provider", "ark_model"):
                 if k in data and data[k] is not None:
                     cfg[k] = data[k]
             # API Key：仅当显式传入非空值时更新（避免误清空）

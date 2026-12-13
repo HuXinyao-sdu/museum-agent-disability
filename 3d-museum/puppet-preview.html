@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <title>图片影人 · 网格蒙皮联调</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: #17110c;
+        color: #e8d7bc;
+        font: 13px/1.6 "PingFang SC", "Microsoft YaHei", sans-serif;
+        overflow: hidden;
+      }
+      #stage {
+        position: absolute;
+        inset: 4% 3% 12% 3%;
+        background:
+          radial-gradient(ellipse 60% 55% at 50% 45%, rgba(255, 214, 150, 0.34) 0%, rgba(255, 196, 120, 0.12) 45%, transparent 72%),
+          linear-gradient(180deg, #241a12 0%, #2f2216 55%, #1b130d 100%);
+        border-radius: 6px;
+        overflow: hidden;
+      }
+      #stage::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background-image: repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.025) 0 1px, transparent 1px 3px);
+        pointer-events: none;
+      }
+      .slot {
+        position: absolute;
+        bottom: 4%;
+        height: 82%;
+        width: 40%;
+        display: flex;
+        align-items: flex-end;
+        justify-content: center;
+      }
+      .slot.left {
+        left: 4%;
+      }
+      .slot.right {
+        right: 4%;
+      }
+      #panel {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        height: 12%;
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        padding: 0 16px;
+      }
+      button {
+        background: #2a1f14;
+        color: #f0dcb8;
+        border: 1px solid #6b4d2b;
+        border-radius: 4px;
+        padding: 6px 12px;
+        cursor: pointer;
+      }
+      button:hover {
+        background: #3a2a18;
+      }
+      #log {
+        margin-left: auto;
+        opacity: 0.7;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="stage">
+      <div class="slot left" id="slot-a"></div>
+      <div class="slot right" id="slot-b"></div>
+    </div>
+    <div id="panel">
+      <button data-act="raise">抬手</button>
+      <button data-act="point">指物</button>
+      <button data-act="bow">作揖</button>
+      <button data-act="sigh">垂手</button>
+      <button data-act="talk">说话</button>
+      <button data-act="yield">退回听戏</button>
+      <span id="log"></span>
+    </div>
+    <script type="module">
+      import { createImagePuppet } from "/src/imagePuppet.ts";
+
+      const a = createImagePuppet({ name: "屈原", side: "left", heightRatio: 1 });
+      const b = createImagePuppet({ name: "李白", side: "right", heightRatio: 1 });
+      document.getElementById("slot-a").appendChild(a.el);
+      document.getElementById("slot-b").appendChild(b.el);
+      a.enter(0);
+      b.enter(200);
+
+      const log = document.getElementById("log");
+      const say = {
+        raise: "大胆！竟敢如此无礼！",
+        point: "诸位请看此物，方向正在那边。",
+        bow: "劳烦先生赐教，在下恭候。",
+        sigh: "可惜，奈何，此事终成遗憾。",
+        talk: "善，正是如此，确实不错。",
+        yield: "",
+      };
+
+      document.querySelectorAll("[data-act]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const key = btn.dataset.act;
+          if (key === "yield") {
+            a.yieldStage();
+            b.takeStage();
+            b.speak(say.point);
+            log.textContent = "A 退回听戏 / B 上前说话";
+          } else {
+            a.takeStage();
+            b.yieldStage();
+            a.speak(say[key]);
+            log.textContent = `A 说：${say[key]}`;
+          }
+        });
+      });
+
+      // 帧率体检：两具影人同时动的时候还撑不撑得住
+      let frames = 0;
+      let last = performance.now();
+      const tick = () => {
+        frames += 1;
+        const now = performance.now();
+        if (now - last > 1000) {
+          const ms = Math.max(a.lastRenderMs ?? 0, b.lastRenderMs ?? 0);
+          document.title = `${Math.round((frames * 1000) / (now - last))} fps · ${ms.toFixed(1)} ms`;
+          frames = 0;
+          last = now;
+        }
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    </script>
+  </body>
+</html>

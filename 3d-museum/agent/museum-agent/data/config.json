@@ -1,7 +1,9 @@
 {
-  "api_key": "sk-ws-H.PDREIXD.Cyx6.MEUCIQDOq8gMrrTg8mcCDswDTSAQsqSgMKYIGz5aF50JDWfDGQIgOu5xhV4EVU5zHGCiF_mQCbN4c9zAGq9Nr8i_C34VAQM",
-  "base_url": "https://dashscope.aliyuncs.com/compatible-mode/v1",
-  "model": "qwen-plus",
+  "api_key": "eb818776e64e4a8a96fc80068c019212.olyb1lMILExnHwL7",
+  "base_url": "https://open.bigmodel.cn/api/paas/v4",
+  "model": "glm-4-flash",
   "mode": "llm",
-  "temperature": 0.3
+  "temperature": 0.3,
+  "theater_model": "glm-4-flash",
+  "theater_escalate_model": "glm-4-plus"
 }
