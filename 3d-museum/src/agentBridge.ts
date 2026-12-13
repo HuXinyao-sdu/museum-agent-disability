@@ -13,7 +13,7 @@ import { createImagePuppet } from "./imagePuppet";
 import { createArtifactRig, renderArtifactFrames, type ArtifactRigHandle } from "./artifactSilhouette";
 import { resolveStageScene, plateUrl } from "./stageBackdrop";
 import { attachFilmMode } from "./theaterFilm";
-import { getVoiceProfile, type VoiceProfile } from "./voiceProfiles";
+import { getCloudVoiceProfile, type VoiceProfile } from "./voiceProfiles";
 import { prepareMiniMax, playBrowserSpeech, stopSpeech, type PreparedSpeech } from "./tts";
 
 // 预加载浏览器 TTS voice 列表，避免首次说话延迟
@@ -276,7 +276,8 @@ async function speakAsChar(text: string, char: AgentCharacter) {
   const cleanText = preprocessTtsText(text);
   if (!cleanText) return;
   const v = getVoiceForChar(char);
-  const profile = getVoiceProfile(char.title, char.identity, char.persona);
+  // 只有旗舰人物走云端定制音色，其余角色用本机浏览器语音（零开销）
+  const profile = getCloudVoiceProfile(char.title, char.identity, char.persona);
   if (profile) {
     try {
       const prepared = await prepareMiniMax(cleanText, profile);
@@ -307,84 +308,66 @@ function getVoiceForChar(char: AgentCharacter): { rate: number; pitch: number; v
   const text = `${name} ${char.identity ?? ""} ${char.persona ?? ""}`;
   const isFemale = /武则天|李清照|昭君|贵妃|西施|貂蝉|妇好|女/.test(text);
   // 帝王系列：浑厚男声
-  if (/秦始皇/.test(name)) return { rate: 0.85, pitch: 0.9, voiceName: "男浑厚" };
-  if (/汉武帝/.test(name)) return { rate: 0.90, pitch: 0.95, voiceName: "男成熟" };
-  if (/唐太宗/.test(name)) return { rate: 0.88, pitch: 0.95, voiceName: "男成熟" };
-  if (/康熙/.test(name)) return { rate: 0.92, pitch: 1.0, voiceName: "男成熟" };
-  if (/乾隆/.test(name)) return { rate: 0.80, pitch: 0.85, voiceName: "男低沉" };
+  if (/秦始皇/.test(name)) return { rate: 0.85, pitch: 0.75, voiceName: "男浑厚" };
+  if (/汉武帝/.test(name)) return { rate: 0.90, pitch: 0.85, voiceName: "男成熟" };
+  if (/唐太宗/.test(name)) return { rate: 0.88, pitch: 0.85, voiceName: "男成熟" };
+  if (/康熙/.test(name)) return { rate: 0.92, pitch: 0.95, voiceName: "男成熟" };
+  if (/乾隆/.test(name)) return { rate: 0.80, pitch: 0.68, voiceName: "男低沉" };
   // 文人系列
-  if (/李白/.test(name)) return { rate: 1.10, pitch: 1.05, voiceName: "男年轻" };
-  if (/苏轼/.test(name)) return { rate: 0.95, pitch: 0.95, voiceName: "男成熟" };
-  if (/辛弃疾/.test(name)) return { rate: 0.98, pitch: 1.0, voiceName: "男年轻" };
-  if (/屈原/.test(name)) return { rate: 0.90, pitch: 0.9, voiceName: "男低沉" };
+  if (/李白/.test(name)) return { rate: 1.10, pitch: 1.15, voiceName: "男年轻" };
+  if (/苏轼/.test(name)) return { rate: 0.95, pitch: 0.9, voiceName: "男成熟" };
+  if (/辛弃疾/.test(name)) return { rate: 0.96, pitch: 1.0, voiceName: "男成熟" };
+  if (/屈原/.test(name)) return { rate: 0.90, pitch: 0.78, voiceName: "男低沉" };
   // 僧人
-  if (/玄奘/.test(name)) return { rate: 0.85, pitch: 0.9, voiceName: "男成熟" };
-  // 女性角色：不同女声 + pitch/rate 微调，统一用最自然的晓晓音色避免卡顿
-  if (/武则天/.test(name)) return { rate: 0.82, pitch: 0.72, voiceName: "女温柔" }; // 晓晓，沉稳女帝气场
-  if (/李清照/.test(name)) return { rate: 0.90, pitch: 0.95, voiceName: "女温柔" }; // 晓晓，温柔婉约
-  if (/妇好/.test(name)) return { rate: 0.95, pitch: 1.05, voiceName: "女温柔" }; // 晓晓，飒爽女将
+  if (/玄奘/.test(name)) return { rate: 0.86, pitch: 1.0, voiceName: "男成熟" };
+  // 女性角色：共用一套女声，靠语速与音高拉开气质差异
+  if (/武则天/.test(name)) return { rate: 0.82, pitch: 0.62, voiceName: "女温柔" }; // 压低音高，女帝气场
+  if (/李清照/.test(name)) return { rate: 0.90, pitch: 0.95, voiceName: "女温柔" }; // 清透
+  if (/妇好/.test(name)) return { rate: 0.95, pitch: 1.05, voiceName: "女温柔" }; // 飒爽
   // 武将系列
-  if (/霍去病/.test(name)) return { rate: 1.0, pitch: 1.0, voiceName: "男年轻" };
-  if (/秦琼/.test(name)) return { rate: 0.88, pitch: 0.9, voiceName: "男成熟" };
-  if (/张骞/.test(name)) return { rate: 0.92, pitch: 0.95, voiceName: "男成熟" };
-  if (/岳飞|项羽/.test(name)) return { rate: 0.90, pitch: 0.9, voiceName: "男浑厚" };
+  if (/霍去病/.test(name)) return { rate: 1.0, pitch: 1.1, voiceName: "男年轻" };
+  if (/秦琼/.test(name)) return { rate: 0.88, pitch: 0.8, voiceName: "男浑厚" };
+  if (/张骞/.test(name)) return { rate: 0.92, pitch: 0.88, voiceName: "男成熟" };
+  if (/岳飞|项羽/.test(name)) return { rate: 0.90, pitch: 0.8, voiceName: "男浑厚" };
   // 通用分类
   if (isFemale) return { rate: 0.95, pitch: 1.0, voiceName: "女" };
-  if (/帝|王|皇/.test(text)) return { rate: 0.85, pitch: 0.9, voiceName: "男浑厚" };
-  if (/将军|帅|武将/.test(text)) return { rate: 0.92, pitch: 0.95, voiceName: "男成熟" };
-  return { rate: 1.0, pitch: 1.0, voiceName: "男成熟" };
+  if (/帝|王|皇/.test(text)) return { rate: 0.85, pitch: 0.8, voiceName: "男浑厚" };
+  if (/将军|帅|武将/.test(text)) return { rate: 0.92, pitch: 0.92, voiceName: "男成熟" };
+  return { rate: 1.0, pitch: 0.95, voiceName: "男成熟" };
 }
 
 // 从浏览器可用 voice 里挑对应音色
+// 本机可能只有旧版 SAPI 音色（Huihui / Yaoyao / Kangkang），Edge 在线音色（Xiaoxiao / Yunxi 等）看浏览器与网络
+const MALE_VOICE = /Yunjian|Yunyang|Yunxi|Yunye|Yunfeng|Kangkang|男|Male/i;
+const FEMALE_VOICE = /Xiaoxiao|Xiaoyi|Xiaomo|Xiaohan|Xiaorui|Huihui|Yaoyao|女|Female/i;
+const NATURAL_VOICE = /Natural|Online|Neural/i;
+
+function pickZhVoice(zh: SpeechSynthesisVoice[], hints: RegExp, preferred: RegExp): SpeechSynthesisVoice | null {
+  const hit = zh.filter((v) => hints.test(v.name));
+  if (hit.length) {
+    // 同一性别里优先自然音色（Edge 在线音色），音质明显好于 SAPI
+    return hit.find((v) => NATURAL_VOICE.test(v.name)) || hit[0];
+  }
+  const pref = zh.find((v) => preferred.test(v.name));
+  return pref || null;
+}
+
 function pickVoice(prefer?: string): SpeechSynthesisVoice | null {
   const voices = window.speechSynthesis.getVoices();
   if (!voices.length) return null;
   const zh = voices.filter((v) => v.lang.toLowerCase().startsWith("zh"));
   if (!zh.length) return null;
-  if (prefer === "男浑厚") {
-    const v = zh.find((v) => /云健|Yunjian/i.test(v.name));
-    return v || zh.find((v) => /男|Male/i.test(v.name)) || zh[0];
+  const wantMale = !!prefer && prefer.startsWith("男");
+  const wantFemale = !!prefer && prefer.startsWith("女");
+
+  if (wantMale) {
+    const v = pickZhVoice(zh, MALE_VOICE, /Kangkang|Yunxi/i);
+    // 找不到男声时宁可不指定，让 lang=zh-CN 走系统默认，也不要错配成女声
+    return v;
   }
-  if (prefer === "男成熟") {
-    const v = zh.find((v) => /云扬|Yunyang/i.test(v.name));
-    return v || zh.find((v) => /男|Male/i.test(v.name)) || zh[0];
-  }
-  if (prefer === "男年轻") {
-    const v = zh.find((v) => /云希|Yunxi/i.test(v.name));
-    return v || zh.find((v) => /男|Male/i.test(v.name)) || zh[0];
-  }
-  if (prefer === "男低沉") {
-    const v = zh.find((v) => /云野|Yunye/i.test(v.name));
-    return v || zh.find((v) => /男|Male/i.test(v.name)) || zh[0];
-  }
-  if (prefer === "女温柔") {
-    // 温柔女声：晓晓
-    const v = zh.find((v) => /Xiaoxiao|晓晓/i.test(v.name));
-    return v || zh.find((v) => /女|Female/i.test(v.name)) || zh[zh.length - 1];
-  }
-  if (prefer === "女系统") {
-    // 系统自带女声：慧慧
-    const v = zh.find((v) => /Huihui|慧慧/i.test(v.name));
-    return v || zh.find((v) => /女|Female/i.test(v.name)) || zh[zh.length - 1];
-  }
-  if (prefer === "女成熟") {
-    // 成熟女声：康康
-    const v = zh.find((v) => /Kangkang|康康/i.test(v.name));
-    return v || zh.find((v) => /女|Female/i.test(v.name)) || zh[zh.length - 1];
-  }
-  if (prefer === "女年轻") {
-    // 年轻女声：慧慧
-    const v = zh.find((v) => /Huihui|慧慧/i.test(v.name));
-    return v || zh.find((v) => /女|Female/i.test(v.name)) || zh[zh.length - 1];
-  }
-  if (prefer === "女活泼") {
-    // 活泼女声：晓伊
-    const v = zh.find((v) => /Xiaoyi|晓伊/i.test(v.name));
-    return v || zh.find((v) => /女|Female/i.test(v.name)) || zh[zh.length - 1];
-  }
-  if (prefer === "女") {
-    const v = zh.find((v) => /Xiaoxiao|晓晓/i.test(v.name));
-    return v || zh[zh.length - 1];
+  if (wantFemale) {
+    const v = pickZhVoice(zh, FEMALE_VOICE, /Xiaoxiao|Yaoyao|Huihui/i);
+    return v;
   }
   return zh[0];
 }
@@ -937,7 +920,7 @@ function getVoiceForLine(line: ShadowLine, charA: AgentCharacter, charB: AgentCh
   const char = figure === "left" ? charA : figure === "right" ? charB : null;
   if (!char) return { rate: 1.0, pitch: 0.9, voiceName: "男成熟", profile: null };
   const base = getVoiceForChar(char);
-  return { ...base, profile: getVoiceProfile(char.title, char.identity, char.persona) };
+  return { ...base, profile: getCloudVoiceProfile(char.title, char.identity, char.persona) };
 }
 
 async function playShadowTheater(script: string, playBtn: HTMLButtonElement, stopBtn: HTMLButtonElement) {
