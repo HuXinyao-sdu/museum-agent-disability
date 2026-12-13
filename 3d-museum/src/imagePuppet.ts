@@ -15,7 +15,8 @@ import { resolvePuppetSkin } from "./puppetSkins";
 import { resolvePuppetRig, type PuppetRig } from "./puppetRig";
 import { createShadowPuppet, type ShadowPuppetHandle, type ShadowPuppetOptions } from "./shadowPuppet";
 import { PuppetRods, type RodAnchors } from "./puppetRods";
-
+// 动作调度单独成层：片段库、标记解析、长动作、弱反驳组合、待机三层微动都在 puppieAct 里
+import { ActDirector } from "./puppetAct";
 export type { ShadowPuppetHandle } from "./shadowPuppet";
 
 type Pose = {
@@ -42,34 +43,10 @@ const basePose = (): Pose => ({
   fore: 0,
 });
 
-type Clip = { dur: number; keys: Array<[number, Partial<Pose>]> };
-
-const CLIPS: Record<string, Clip> = {
-  bow: { dur: 1600, keys: [[0, {}], [0.32, { bend: 13, head: 0.9, dy: 2.4, sway: -2, arm: 5, fore: 8 }], [0.64, { bend: 11, head: 0.8, dy: 2.2, sway: -1.8, arm: 4, fore: 7 }], [1, {}]] },
-  point: { dur: 1500, keys: [[0, {}], [0.3, { bend: 3, lean: 4.5, headTurn: 0.8, dx: 2, dy: -1, arm: 19, fore: 4 }], [0.72, { bend: 2.6, lean: 4, headTurn: 0.7, dx: 1.8, dy: -1, arm: 17.5, fore: 3.6 }], [1, {}]] },
-  nod: { dur: 1100, keys: [[0, {}], [0.26, { head: 1, bend: 2.6 }], [0.48, { head: -0.25, bend: 0 }], [0.7, { head: 0.7, bend: 1.6 }], [1, {}]] },
-  shake: { dur: 1300, keys: [[0, {}], [0.2, { headTurn: -0.9, head: 0.3 }], [0.42, { headTurn: 0.85, head: 0.3 }], [0.64, { headTurn: -0.6, head: 0.2 }], [1, {}]] },
-  chest: { dur: 1500, keys: [[0, {}], [0.3, { bend: 5, head: 0.5, dy: 1.2, arm: 4, fore: 6 }], [0.7, { bend: 4.4, head: 0.45, dy: 1.1, arm: 3.4, fore: 5.4 }], [1, {}]] },
-  raise: { dur: 1100, keys: [[0, {}], [0.24, { bend: -6, head: -0.7, dy: -3.2, sway: 2.4, lean: -1.6, arm: 14, fore: -6 }], [0.5, { bend: -5.6, head: -0.65, dy: -3, sway: 2.1, lean: -1.4, arm: 13, fore: -5.2 }], [1, {}]] },
-  sigh: { dur: 1900, keys: [[0, {}], [0.34, { bend: 9, head: 1, dy: 2.8, sway: -1.2, arm: -4, fore: 3 }], [0.7, { bend: 8, head: 0.95, dy: 2.5, sway: -1, arm: -3.4, fore: 2.6 }], [1, {}]] },
-  reveal: { dur: 1400, keys: [[0, {}], [0.3, { bend: -4, lean: -3.4, head: -0.8, headTurn: 0.7, sway: 3, arm: 11, fore: -3 }], [0.58, { bend: -3.6, lean: -3, head: -0.72, headTurn: 0.6, sway: 2.6, arm: 10, fore: -2.6 }], [1, {}]] },
-};
-
-const RULES: Array<[RegExp, keyof typeof CLIPS]> = [
-  [/大胆|放肆|岂有此理|住口|惊|怒|竟敢/, "raise"],
-  [/请|愿|恳|敢问|劳烦|恭|赐教|请教|拜/, "bow"],
-  [/看|观|此物|这件|那件|方向|何处|哪里|这边|那边/, "point"],
-  [/叹|惜|哀|悲|遗憾|可惜|奈何/, "sigh"],
-  [/难道|莫非|岂|何曾|未曾/, "shake"],
-  [/吾乃|在下|臣|本人|我辈|余/, "chest"],
-  [/善|妙|好|正是|确实|不错|然也|诚然/, "nod"],
-];
-
-function pickClip(text: string, seed: number): keyof typeof CLIPS {
-  for (const [re, name] of RULES) if (re.test(text)) return name;
-  const fallback: Array<keyof typeof CLIPS> = ["nod", "chest", "point", "sigh"];
-  return fallback[seed % fallback.length];
-}
+/*
+ * 动作片段与触发规则已迁到 ./puppetAct（CLIPS / RULES / planSentence）。
+ * 这里的 Pose 与它的 Pose 是同一套 9 通道，结构完全一致，可直接相加。
+ */
 
 const smooth = (t: number): number => t * t * (3 - 2 * t);
 const clamp01 = (v: number): number => Math.min(1, Math.max(0, v));
@@ -103,9 +80,8 @@ class ImagePuppet implements ShadowPuppetHandle {
   private canvas: HTMLCanvasElement;
   private ctx: CanvasRenderingContext2D;
   private h = 0;
-  private phase = Math.random() * Math.PI * 2;
-  private seed = 0;
-  private action: { clip: Clip; start: number; name: keyof typeof CLIPS } | null = null;
+  /** 动作调度（片段库 + 标记解析 + 待机微动都在这一层，见 puppetAct.ts） */
+  private director = new ActDirector();
   private entry: { start: number; dur: number; from: number; dir: 1 | -1 } | null = null;
   private travelling = 0;
   private side: "left" | "right";
@@ -313,21 +289,30 @@ class ImagePuppet implements ShadowPuppetHandle {
   }
 
   speak(text: string): void {
-    const name = pickClip(text, this.seed);
-    this.seed += 1;
-    this.action = { clip: CLIPS[name], start: performance.now(), name };
+    // 标记在这里被剥掉，排进动作时间表；纯文本交给上层送 TTS
+    this.director.speak(text, performance.now());
+  }
+
+  /** 云端语音拿到真实时长后重排动作，让句中动作与字音对齐（可选接口） */
+  retime(durationMs: number): void {
+    this.director.retime(durationMs);
+  }
+
+  /** 语音开始/结束：说话抖动只在播放期间叠加（可选接口） */
+  voice(on: boolean): void {
+    this.director.voice(on);
   }
 
   settle(): void {
-    this.action = null;
+    this.director.settle();
   }
 
   narrate(): void {
-    this.action = { clip: CLIPS.nod, start: performance.now() + 100, name: "nod" };
+    this.director.narrate(performance.now());
   }
 
   farewell(): void {
-    this.action = { clip: CLIPS.bow, start: performance.now(), name: "bow" };
+    this.director.farewell(performance.now());
   }
 
   enter(delay = 0): void {
@@ -358,49 +343,25 @@ class ImagePuppet implements ShadowPuppetHandle {
 
   private frame(now: number): void {
     if (!this.running) return;
-    const t = now / 1000 + this.phase;
     const pose = basePose();
 
     // 走位与听戏姿态平滑过渡，避免"瞬移"
     this.stageX += (this.stageTarget - this.stageX) * 0.075;
     this.listen += (this.listenTarget - this.listen) * 0.07;
 
-    // 待机：呼吸、微摆、头轻晃、手臂微微起伏
-    pose.bend += Math.sin(t * 0.92) * 1.15;
-    pose.lean += Math.sin(t * 0.47 + 0.8) * 0.7;
-    pose.head += Math.sin(t * 1.16 + 0.6) * 0.16 + 0.1;
-    pose.headTurn += Math.sin(t * 0.63 + 1.3) * 0.28 + this.listen * 5.2 * this.facing;
-    pose.sway += Math.sin(t * 0.84 + 0.3) * 1.3;
-    pose.dy += Math.sin(t * 1.34) * 0.9;
-    pose.arm += Math.sin(t * 0.83 + 0.4) * 1.25;
-    pose.fore += Math.sin(t * 1.07 + 1.1) * 1.1;
-
-    if (this.action) {
-      const elapsed = now - this.action.start;
-      const clip = this.action.clip;
-      if (elapsed > clip.dur) {
-        this.action = null;
-      } else if (elapsed >= 0) {
-        const p = clamp01(elapsed / clip.dur);
-        let a = clip.keys[0];
-        let b = clip.keys[clip.keys.length - 1];
-        for (let i = 0; i < clip.keys.length - 1; i++) {
-          if (p >= clip.keys[i][0] && p <= clip.keys[i + 1][0]) {
-            a = clip.keys[i];
-            b = clip.keys[i + 1];
-            break;
-          }
-        }
-        const span = b[0] - a[0] || 1;
-        const k = smooth(clamp01((p - a[0]) / span));
-        const keys: Array<keyof Pose> = ["bend", "lean", "head", "headTurn", "sway", "dy", "dx", "arm", "fore"];
-        keys.forEach((key) => {
-          const av = a[1][key] ?? 0;
-          const bv = b[1][key] ?? 0;
-          pose[key] += av + (bv - av) * k;
-        });
-      }
-    }
+    // 待机 + 动作 + 微动：全部交给导演层（详见 puppetAct.ts）
+    const layer = this.director.update(now);
+    pose.bend += layer.pose.bend ?? 0;
+    pose.lean += layer.pose.lean ?? 0;
+    pose.head += layer.pose.head ?? 0;
+    pose.headTurn += layer.pose.headTurn ?? 0;
+    pose.sway += layer.pose.sway ?? 0;
+    pose.dy += layer.pose.dy ?? 0;
+    pose.dx += layer.pose.dx ?? 0;
+    pose.arm += layer.pose.arm ?? 0;
+    pose.fore += layer.pose.fore ?? 0;
+    // 听戏时侧身偏头看向对方，叠在待机之上，不放大的幅度
+    pose.headTurn += this.listen * 5.2 * this.facing;
 
     // 入退场
     if (this.entry) {

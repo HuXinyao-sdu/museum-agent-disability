@@ -447,8 +447,12 @@ export interface ShadowPuppetOptions {
 
 export interface ShadowPuppetHandle {
   el: HTMLDivElement;
-  /** 说一句台词：挑一个动作 */
+  /** 说一句台词：挑一个动作（台词里的〔act:x〕标记会被解析成句内微动作） */
   speak(text: string): void;
+  /** 云端语音拿到真实时长后重排动作（矢量影人不支持，可选） */
+  retime?(durationMs: number): void;
+  /** 语音播放开始/结束，用于叠说话抖动（可选） */
+  voice?(on: boolean): void;
   /** 一句说完，动作回落 */
   settle(): void;
   /** 旁白：轻微附和 */

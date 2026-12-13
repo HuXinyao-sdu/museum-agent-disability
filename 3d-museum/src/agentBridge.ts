@@ -15,6 +15,7 @@ import { resolveStageScene, plateUrl } from "./stageBackdrop";
 import { attachFilmMode } from "./theaterFilm";
 import { getCloudVoiceProfile, type VoiceProfile } from "./voiceProfiles";
 import { prepareMiniMax, playBrowserSpeech, stopSpeech, type PreparedSpeech } from "./tts";
+import { parseActMarkers } from "./puppetAct";
 
 // 预加载浏览器 TTS voice 列表，避免首次说话延迟
 if ("speechSynthesis" in window) {
@@ -953,12 +954,14 @@ async function playShadowTheater(script: string, playBtn: HTMLButtonElement, sto
       break;
     }
     const line = lines[i];
+    // 台词里的〔act:xxx〕是给影人的动作标记，字幕与朗读都要去掉
+    const spoken = parseActMarkers(line.text).plain;
 
     // 更新字幕
     if (sub) {
       sub.textContent = line.isNarration
-        ? line.text
-        : `${line.speaker}：${line.text}`;
+        ? spoken
+        : `${line.speaker}：${spoken}`;
     }
 
     // 高亮对应人物，并做走位编排：说话的人上前半步正身，另一位退后半步侧身听
@@ -989,9 +992,9 @@ async function playShadowTheater(script: string, playBtn: HTMLButtonElement, sto
       rightPup?.speak(line.text);
     }
 
-    // 文物：台词念到它的时候才亮起、才转正；一句结束回落待机
+    // 文物：台词念到它的时候才亮起、才转正；一句结束回落待机（位置按去标记的文本算）
     shadowArtifactRig?.calm();
-    const mentionAt = lineMentionsArtifact(line.text) ? artifactMentionIndex(line.text) : -1;
+    const mentionAt = lineMentionsArtifact(spoken) ? artifactMentionIndex(spoken) : -1;
     let artifactLit = false;
     const lightArtifact = () => {
       if (artifactLit) return;
@@ -1000,7 +1003,7 @@ async function playShadowTheater(script: string, playBtn: HTMLButtonElement, sto
     };
 
     // TTS 朗读：先合成拿到真实时长，再用时长对齐文物点亮与动作节奏
-    const cleanText = preprocessTtsText(line.text);
+    const cleanText = preprocessTtsText(spoken);
     const voice = getVoiceForLine(line, charA, charB);
     let prepared: PreparedSpeech | null = null;
     if (voice.profile) {
@@ -1011,17 +1014,24 @@ async function playShadowTheater(script: string, playBtn: HTMLButtonElement, sto
       }
     }
     const speechMs = prepared?.durationMs ?? estimateSpeechMs(cleanText, voice.rate);
+    // 动作是 speak() 那一刻按估算时长排的，真实时长出来后重排一次
+    const speakingPup = figure === "left" ? leftPup : figure === "right" ? rightPup : null;
+    speakingPup?.retime?.(speechMs);
     let mentionTimer = 0;
     if (mentionAt >= 0) {
-      const frac = line.text.length ? Math.min(0.95, mentionAt / line.text.length) : 0;
+      const frac = spoken.length ? Math.min(0.95, mentionAt / spoken.length) : 0;
       const delay = Math.max(0, speechMs * frac);
       mentionTimer = window.setTimeout(lightArtifact, delay);
       if (frac < 0.08) lightArtifact();
     }
     if (prepared) {
+      speakingPup?.voice?.(true);
       await prepared.play();
+      speakingPup?.voice?.(false);
     } else {
+      speakingPup?.voice?.(true);
       await playBrowserSpeech(cleanText, { rate: voice.rate, pitch: voice.pitch, voice: pickVoice(voice.voiceName) });
+      speakingPup?.voice?.(false);
     }
     // 一句说完，动作回落到待机
     if (mentionTimer) window.clearTimeout(mentionTimer);

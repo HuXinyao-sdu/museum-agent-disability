@@ -870,14 +870,24 @@ def theater_system_prompt(char_a, char_b, topic, style="classic", focus=""):
         "15. 不许把对方的事迹说成自己的。苏轼的事只能苏轼说（黄州、雪堂、赤壁赋、苏堤），"
         "辛弃疾的事只能辛弃疾说。\n"
         "16. 开场旁白只写画面（灯影、展台、器物），收尾旁白只写余味；旁白共两句，不许议论。\n"
-        f"17. 务必写满十句对白，不足十句视为未完成。{register_rule}\n\n"
-        "合格示范（题材不同，只学写法，注意一来一往、叫着对方说话）：\n"
+        f"17. 务必写满十句对白，不足十句视为未完成。{register_rule}\n"
+        "18. 动作标记（格式硬要求，缺一条即不合格）：每句对白都用 〔act:动作名〕 标出 1 到 2 个动作插入点，"
+        "动作名只能取 nod（点头）、shake（摇头）、point（指点）、chest（抱拳扪胸）、bow（作揖）、"
+        "sigh（长叹）、pace（踱步）、stroke（抚须整冠）、reveal（侧身展示）之一；十句合计不少于 12 个标记。\n"
+        "标记只能放在标点或破折号之后，不许插在词中间，也不许放在句首第一个字之前；"
+        "标记之外不写任何括号动作说明。\n"
+        "相邻两句不得连续用同一个动作名；bow 与 chest 不得在同一句连用；"
+        "pace 全篇最多两次，stroke 全篇最多两次。\n"
+        "动作要与句意对得上：反驳句用 shake 或 chest，追问句用 point 或 nod，"
+        "感慨句用 sigh，讲器物细节用 point 或 reveal。旁白不加标记。\n\n"
+        "合格示范（题材不同，只学写法，注意一来一往、叫着对方说话，标记位置只学格式）：\n"
         "旁白：灯影落在展台，一只三足鼎的腹部泛着暗绿。\n"
-        f"{title_a}：你看这鼎腹的兽面纹，线条是用泥范一块块拼出来的。\n"
-        f"{title_b}：{title_a}，不对，兽面纹是整范翻出来的，拼的是鼎足和鼎身，你把这层看岔了。\n"
-        f"{title_a}：那你倒说说，鼎足内侧那几道细线，是做什么用的？\n"
-        f"{title_b}：那是合范时留的定位记，铸完就磨平了，没磨净的才留到今天。\n"
-        f"{title_a}：可见当年赶工，也有没做完的活。{title_b}，你见过这样的残件么？\n\n"
+        f"{title_a}：你看这鼎腹的兽面纹，线条是用泥范一块块拼出来的。〔act:point〕"
+        "双目圆睁，正是警戒贪食之意。〔act:nod〕\n"
+        f"{title_b}：{title_a}，不对，兽面纹是整范翻出来的，拼的是鼎足和鼎身，你把这层看岔了。〔act:shake〕\n"
+        f"{title_a}：那你倒说说，鼎足内侧那几道细线，是做什么用的？〔act:point〕\n"
+        f"{title_b}：那是合范时留的定位记，铸完就磨平了，没磨净的才留到今天。〔act:chest〕\n"
+        f"{title_a}：当年铸这鼎，泥范拼合处若错半分，铜水就走不通。〔act:pace〕{title_b}，你见过这样的残件么？\n\n"
         "输出（每句独占一行，纯文本，不要 Markdown，不要解释）：\n"
         "旁白：……\n"
         f"{title_a}：……\n"
@@ -969,7 +979,8 @@ def _clean_line(text, self_word):
     # “……自然氧化，是这尊。”这类拿代词收尾的残句，砍掉尾节
     t = re.sub(r"[，,](?:就)?(?:是|乃)(?:这|那)[\u4e00-\u9fa5]{0,4}[。]$", "。", t)
     t = t.strip(" ，,")
-    if re.search(r"(时|后|的|而|与|在|有|是|为|对|从|把|将|和)[。！？]?$", t) and len(t) <= 46:
+    # 只砍“以虚词收尾”的残句；“……拼出来的。”“……做什么用的？”是完整句，不能误杀
+    if re.search(r"(时|后|而|与|在|有|是|为|对|从|把|将|和)[。！？]?$", t) and len(t) <= 46:
         return ""
     # 以逗号收尾的残句（“每一件文物都是，”）也算没写完
     if t.endswith("，") or t.endswith(","):
@@ -990,12 +1001,235 @@ def _clean_line(text, self_word):
     return t.strip()
 
 
+ACT_RE = re.compile(
+    r"[〔【\[]\s*act\s*[:：]\s*(nod|shake|point|chest|bow|sigh|pace|stroke|reveal)\s*[〕】\]]", re.I)
+ACT_MICRO = ("nod", "shake", "point")
+ACT_ALL = ("nod", "shake", "point", "chest", "bow", "sigh", "pace", "stroke", "reveal")
+# 语义 -> 允许的动作（用来纠正“反驳句却在点头”这类错配）
+ACT_SEMANTIC = (
+    ("refute", re.compile(r"不对|未必|岂|不然|差矣|可笑|只知其一|不认|说错|看岔|错了"), ("shake", "chest")),
+    ("question", re.compile(r"[？?]|可知|如何|怎讲|何在|何出|是否"), ("point", "nod")),
+    ("sigh", re.compile(r"叹|可惜|奈何|惜哉|沧桑|憾|终究"), ("sigh",)),
+    ("detail", re.compile(r"纹|铭|釉|锈|刃|字口|范铸|圈足|胎|开片|剑脊"), ("point", "reveal")),
+)
+ACT_ANCHOR = "，。！？；：、…—」』”"
+
+
+def detach_acts(text):
+    """把台本里的〔act:x〕标记摘下来，同时记下它前面有多少个字（位置）"""
+    acts, positions = [], []
+    cursor = 0
+    plain_len = 0
+    for m in ACT_RE.finditer(text):
+        plain_len += len(text[cursor:m.start()])
+        positions.append(plain_len)
+        acts.append(m.group(1).lower())
+        cursor = m.end()
+    return ACT_RE.sub("", text), list(zip(positions, acts))
+
+
+def attach_acts(text, marks, last_act=None):
+    """把标记按位置挂回去，只允许落在标点之后；相邻句不重复同一个动作"""
+    out = text
+    prev = last_act
+    base = max(1, len(text))
+    for pos, act in marks[:2]:
+        if prev and act == prev and act in ACT_MICRO:
+            act = next((a for a in ACT_MICRO if a != prev), act)
+        idx = int(round(min(0.92, max(0.10, pos / base)) * len(out)))
+        k = idx
+        while k < len(out) and out[k] not in ACT_ANCHOR:
+            k += 1
+        if k >= len(out):
+            cand = [out.rfind(p, 0, idx) for p in ACT_ANCHOR]
+            k = max(cand) if cand and max(cand) >= 0 else -1
+            if k < 0:
+                continue
+        at = k + 1
+        out = out[:at] + f"〔act:{act}〕" + out[at:]
+        prev = act
+    return out, prev
+
+
+ACT_QUESTION = re.compile(r"[？?]|可知|如何|怎|何|莫非|难道")
+ACT_REFUTE = re.compile(r"不对|未必|岂|不然|差矣|可笑|只知其一|不是")
+
+
+def guess_act(text, last_act=None):
+    """模型没按要求写标记时兜底：按句子语气挑一个动作，保证每句都有插入点"""
+    if ACT_REFUTE.search(text):
+        act = "shake"
+    elif ACT_QUESTION.search(text):
+        act = "point"
+    elif re.search(r"看|观|此|这|那|车马|鼎|俑|剑|简", text):
+        act = "point"
+    else:
+        act = "nod"
+    if last_act and act == last_act:
+        act = next((a for a in ACT_MICRO if a != last_act), act)
+    return act
+
+
+def add_fallback_act(text, last_act=None, early=False):
+    """在句子中段的标点后插一个动作标记（整句没有标记时才用）"""
+    if ACT_RE.search(text) and not early:
+        return text, last_act
+    act = guess_act(text, last_act)
+    target = int(len(text) * (0.25 if early else 0.45))
+    pos = [i for i, ch in enumerate(text) if ch in ACT_ANCHOR and i >= max(4, target - 8)]
+    if not pos:
+        pos = [i for i, ch in enumerate(text) if ch in ACT_ANCHOR]
+    if not pos:
+        return text, last_act
+    at = min(pos) + 1
+    return text[:at] + f"〔act:{act}〕" + text[at:], act
+
+
+def _acts_in(text):
+    return [m.group(1).lower() for m in ACT_RE.finditer(text)]
+
+
+def _rewrite_acts(text, acts):
+    """按给定动作名逐个替换原标记；多出来的标记直接删掉"""
+    idx = [0]
+
+    def _sub(_m):
+        if idx[0] < len(acts):
+            act = acts[idx[0]]
+            idx[0] += 1
+            return f"〔act:{act}〕"
+        return ""
+
+    return ACT_RE.sub(_sub, text)
+
+
+def _semantic_allow(text):
+    """按句意给出允许的动作集；认不出语气就返回 None"""
+    plain = ACT_RE.sub("", text)
+    for _key, rx, allow in ACT_SEMANTIC:
+        if rx.search(plain):
+            return allow
+    return None
+
+
+def _insert_at_plain(text, at, marker):
+    """在“去掉标记后的第 at 个字”之前插入标记，自动跳过已有的标记字符"""
+    count = 0
+    i = 0
+    while i < len(text):
+        m = ACT_RE.match(text, i)
+        if m:
+            i = m.end()
+            continue
+        if count == at:
+            return text[:i] + marker + text[i:]
+        count += 1
+        i += 1
+    return text + marker
+
+
+def enforce_acts(dialogues, target=12):
+    """把十句对白按 C 段规则收口：每句 1~2 个标记、语义对得上、相邻不重复、pace/stroke 不超过两次"""
+    out = []
+    prev_last = None
+    pace_left, stroke_left = 2, 2
+    total = 0
+
+    for name, text in dialogues:
+        acts = _acts_in(text)[:2]
+        if "bow" in acts and "chest" in acts:
+            acts.remove("chest")
+        allowed = _semantic_allow(text)
+        if allowed:
+            acts = [a if a in allowed else allowed[0] for a in acts]
+        if acts and prev_last and acts[0] == prev_last:
+            pool = [a for a in (allowed or ACT_MICRO) if a != prev_last]
+            if pool:
+                acts[0] = pool[0]
+        fixed = []
+        for a in acts:
+            if a == "pace":
+                if pace_left <= 0:
+                    a = allowed[0] if allowed else "nod"
+                else:
+                    pace_left -= 1
+            elif a == "stroke":
+                if stroke_left <= 0:
+                    a = allowed[0] if allowed else "nod"
+                else:
+                    stroke_left -= 1
+            fixed.append(a)
+        text = _rewrite_acts(text, fixed) if fixed else ACT_RE.sub("", text)
+        out.append([name, text])
+        total += len(fixed)
+        if fixed:
+            prev_last = fixed[-1]
+
+    # 每句至少一个：空句补一个，位置放在句首标点之后
+    for item in out:
+        if not _acts_in(item[1]):
+            item[1], prev_last = add_fallback_act(item[1], prev_last, early=True)
+            total = sum(len(_acts_in(t)) for _n, t in out)
+
+    # 十句合计不少于 12 个：给只有 1 个标记的句子补第二个
+    guard = 0
+    while total < target and guard < 20:
+        guard += 1
+        added = False
+        for item in out:
+            acts = _acts_in(item[1])
+            if len(acts) != 1:
+                continue
+            allowed = _semantic_allow(item[1]) or ACT_ALL
+            cand = [a for a in allowed if a != acts[0]]
+            if "bow" in acts and "chest" in cand:
+                cand.remove("chest")
+            if "chest" in acts and "bow" in cand:
+                cand.remove("bow")
+            if not cand:
+                continue
+            act = next((a for a in cand if a not in ("pace", "stroke")), cand[0])
+            # 插在另一个标点后：原来在前半句就往后找，反之往前找
+            plain = ACT_RE.sub("", item[1])
+            first_at = len(ACT_RE.sub("", item[1][:item[1].index("〔")])) if "〔" in item[1] else 0
+            forward = first_at < len(plain) / 2
+            pos_list = [i for i, ch in enumerate(plain) if ch in ACT_ANCHOR and abs(i - first_at) > 3]
+            if not pos_list:
+                continue
+            at = (min([i for i in pos_list if i > first_at] or pos_list)
+                  if forward else max([i for i in pos_list if i < first_at] or pos_list))
+            item[1] = _insert_at_plain(item[1], at + 1, f"〔act:{act}〕")
+            added = True
+            total = sum(len(_acts_in(t)) for _n, t in out)
+            if total >= target:
+                break
+        if not added:
+            break
+
+    # 最后一遍过邻接：补标记可能压在句首，和上一句撞同一个动作，这里再收一次
+    prev_last = None
+    for item in out:
+        acts = _acts_in(item[1])
+        if acts and prev_last and acts[0] == prev_last:
+            pool = [a for a in ACT_ALL if a != prev_last and a not in ("pace", "stroke")]
+            allowed = _semantic_allow(item[1])
+            pick = next((a for a in (allowed or pool) if a != prev_last and a not in ("pace", "stroke")), None)
+            acts[0] = pick or pool[0]
+            item[1] = _rewrite_acts(item[1], acts)
+        if acts:
+            prev_last = acts[-1]
+
+    total = sum(len(_acts_in(t)) for _n, t in out)
+    return [(n, t) for n, t in out], total
+
+
 def sanitize_script(script, char_a, char_b, max_lines=10):
     """剧本硬性清洗：只留两段旁白与十句对白，逐句去现代词、限定长度"""
     notes = load_persona_notes()
     titles = [char_a.get("title", ""), char_b.get("title", "")]
     self_map = {t: (notes.get(t) or {}).get("self") or "我" for t in titles}
     narrations, dialogues = [], []
+    last_act = None
     for raw in (script or "").splitlines():
         line = raw.strip().strip("*").replace("**", "")
         if not line or "：" not in line:
@@ -1007,15 +1241,20 @@ def sanitize_script(script, char_a, char_b, max_lines=10):
         # 容忍“秦始皇（沉默）：”这类带动作的名字
         name_core = re.sub(r"[（(].*?[）)]", "", name).strip()
         if name_core.startswith("旁白"):
+            text = ACT_RE.sub("", text)  # 旁白不需要动作标记
             if re.fullmatch(r"[….。、；：！？\s]+", text) or len(text) < 8:
                 continue  # 模板占位“……”不要
             narrations.append(text)
         elif name_core in self_map:
-            cleaned = _clean_line(text, self_map[name_core])
+            plain, marks = detach_acts(text)
+            cleaned = _clean_line(plain, self_map[name_core])
             other = titles[1] if name_core == titles[0] else titles[0]
             cleaned = strip_wrong_address(cleaned, (notes.get(other) or {}).get("address") or [])
             cleaned = trim_tail_address(cleaned)
             if cleaned and len(cleaned) >= 4:
+                cleaned, last_act = attach_acts(cleaned, marks, last_act)
+                # 模型偷懒没写标记时兜底补一个，保证每句都有句内动作
+                cleaned, last_act = add_fallback_act(cleaned, last_act)
                 dialogues.append((name_core, cleaned))
     if len(dialogues) > max_lines:
         dialogues = dialogues[:max_lines]
@@ -1057,6 +1296,8 @@ def sanitize_script(script, char_a, char_b, max_lines=10):
                     text = text[len(hit):].lstrip(" ，,、")
             thinned.append((name, text))
         dialogues = thinned
+    # 动作标记收口：每句 1~2 个、语义对得上、相邻不重复、pace/stroke 各不超两次、十句不少于 12 个
+    dialogues, _act_total = enforce_acts(dialogues)
     open_line = _clean_line(narrations[0], "我") if narrations else "灯影落下，案上的旧物静静躺着。"
     close_line = _clean_line(narrations[-1], "我") if len(narrations) > 1 else "灯影渐暗，展台上一片安静。"
     open_line = open_line.replace("《", "").replace("》", "")
