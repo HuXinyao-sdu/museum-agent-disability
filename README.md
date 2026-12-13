@@ -18,7 +18,7 @@ cd agent/museum-agent
 python server.py       # 后端 http://127.0.0.1:8300
 ```
 
-密钥放在 `3d-museum/agent/museum-agent/data/secrets.json`（已在 .gitignore 中，不会上传），没有密钥时问答与语音会自动退到本地模板与浏览器语音，页面仍可运行。
+密钥放在 `3d-museum/agent/museum-agent/data/secrets.json`（未进行上传），没有密钥时问答与语音会自动退到本地模板与浏览器语音，页面仍可运行。
 
 ## 目录速览
 
