@@ -3,3 +3,6 @@ dist/
 
 .idea/
 *.log
+
+# 旧版短片备份（只留本地，不进仓库）
+3d-museum/public/theater/films/*/full_legacy.mp4
