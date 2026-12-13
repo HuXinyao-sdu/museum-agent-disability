@@ -17,6 +17,7 @@ import { createShadowPuppet, type ShadowPuppetHandle, type ShadowPuppetOptions }
 import { PuppetRods, type RodAnchors } from "./puppetRods";
 // 动作调度单独成层：片段库、标记解析、长动作、弱反驳组合、待机三层微动都在 puppieAct 里
 import { ActDirector } from "./puppetAct";
+import { loadPuppetMesh, torsoHeadWeight, headBoneWeight, type MeshSidecar } from "./puppetMesh";
 export type { ShadowPuppetHandle } from "./shadowPuppet";
 
 type Pose = {
@@ -104,6 +105,9 @@ class ImagePuppet implements ShadowPuppetHandle {
   private texBody: HTMLImageElement | null = null;
   private texArm: HTMLImageElement | null = null;
   private rig: PuppetRig | null = null;
+  private slug = "";
+  /** 颈线纵向位置（0=图顶），优先取网格侧车，取不到用默认 0.34 */
+  private neckV = 1 - NECK_U;
   private bodyVerts: V[] = [];
   private bodyTris: number[] = [];
   private armVerts: V[] = [];
@@ -114,6 +118,7 @@ class ImagePuppet implements ShadowPuppetHandle {
   constructor(opts: ImagePuppetOptions, slug: string) {
     this.side = opts.side;
     this.facing = opts.side === "left" ? 1 : -1;
+    this.slug = slug;
     const el = document.createElement("div");
     el.className = "ip-figure";
     el.dataset.side = opts.side;
@@ -149,7 +154,7 @@ class ImagePuppet implements ShadowPuppetHandle {
       });
 
     try {
-      const body = await load(bodyUrl);
+      const [body, mesh] = await Promise.all([load(bodyUrl), loadPuppetMesh(this.slug)]);
       this.texBody = body;
       this.iw = body.naturalWidth;
       this.ih = body.naturalHeight;
@@ -161,10 +166,10 @@ class ImagePuppet implements ShadowPuppetHandle {
           load(this.rig!.weightsUrl),
         ]);
         this.texArm = arm;
-        this.buildBodyMesh();
+        this.buildBodyMesh(mesh);
         this.buildArmMesh(weights);
       } else {
-        this.buildBodyMesh();
+        this.buildBodyMesh(mesh);
       }
       this.measure();
     } catch (err) {
@@ -176,8 +181,37 @@ class ImagePuppet implements ShadowPuppetHandle {
     }
   }
 
-  /** 身体网格：整图均匀铺，顶到颈线以上交给头部骨 */
-  private buildBodyMesh(): void {
+  /**
+   * 身体网格
+   * - 有网格侧车：用离线管线给的躯干列带（肩线上下加密到 14 列）+ 头茬独立块，
+   *   头块顶点单独跟随颈骨，颈线过渡带权重 0.5（软缝合），不会再出现
+   *   "冠饰跟着身体歪""袖子与躯干撕裂"。
+   * - 没侧车：退回整图均匀铺的 12 列网格。
+   */
+  private buildBodyMesh(mesh?: MeshSidecar | null): void {
+    if (mesh && mesh.torso.verts.length > 2 && mesh.torso.tris.length >= 3) {
+      const verts: V[] = [];
+      for (let i = 0; i < mesh.torso.verts.length; i++) {
+        const [u, v] = mesh.torso.verts[i];
+        verts.push({ x: u * this.iw, y: v * this.ih, wu: 0, wf: 0, wh: 0, hw: torsoHeadWeight(mesh, i) });
+      }
+      const tris = mesh.torso.tris.slice();
+      // 头茬块拼到同一套顶点缓冲，索引整体后移；渲染循环不用改
+      if (mesh.head && mesh.head.verts.length > 2 && mesh.head.tris.length >= 3) {
+        const base = verts.length;
+        for (let i = 0; i < mesh.head.verts.length; i++) {
+          const [u, v] = mesh.head.verts[i];
+          verts.push({ x: u * this.iw, y: v * this.ih, wu: 0, wf: 0, wh: 0, hw: headBoneWeight(mesh, i) });
+        }
+        for (let t = 0; t < mesh.head.tris.length; t++) tris.push(mesh.head.tris[t] + base);
+      }
+      this.neckV = Math.min(0.62, Math.max(0.05, Number(mesh.neckV) || 1 - NECK_U));
+      this.bodyVerts = verts;
+      this.bodyTris = tris;
+      this.dstBody = new Float32Array(verts.length * 2);
+      return;
+    }
+
     const rows = bodyRows();
     const verts: V[] = [];
     for (let r = 0; r < rows.length; r++) {
@@ -198,6 +232,7 @@ class ImagePuppet implements ShadowPuppetHandle {
         tris.push(a, b, d, b, e, d);
       }
     }
+    this.neckV = 1 - NECK_U;
     this.bodyVerts = verts;
     this.bodyTris = tris;
     this.dstBody = new Float32Array(verts.length * 2);
@@ -424,7 +459,7 @@ class ImagePuppet implements ShadowPuppetHandle {
       return { x: c.x + dx * Math.cos(a) - dy * Math.sin(a), y: c.y + dx * Math.sin(a) + dy * Math.cos(a) };
     };
 
-    const neck = at(iw / 2, ih * (1 - NECK_U));
+    const neck = at(iw / 2, ih * this.neckV);
     const waist = at(iw / 2, ih * 0.58);
 
     let nearHand = at(iw * 0.3, ih * 0.62);
@@ -479,9 +514,10 @@ class ImagePuppet implements ShadowPuppetHandle {
       ctx.setTransform(1, 0, 0, 1, 0, 0);
     }
     // 头部骨：绕颈部枢轴
-    const neckU = NECK_U;
-    const neckX = this.baseX(iw / 2, ih * (1 - neckU), pose, px);
-    const neckY = this.baseY(iw / 2, ih * (1 - neckU), pose, py);
+    // 头部骨：绕颈部枢轴（枢轴高度来自网格侧车，未接侧车时用默认 0.34）
+    const neckPivotY = ih * this.neckV;
+    const neckX = this.baseX(iw / 2, neckPivotY, pose, px);
+    const neckY = this.baseY(iw / 2, neckPivotY, pose, py);
     const headRot = rad(pose.head * 3.4 + pose.lean * 0.3);
     const headDx = pose.headTurn * 0.012 * ih;
     const headDy = pose.head * 0.0053 * ih;

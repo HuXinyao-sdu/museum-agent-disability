@@ -47,6 +47,8 @@
 │  ├─ tts.ts                  语音播放与内存缓存、时长探测
 │  ├─ voiceProfiles.ts        13 位历史人物的音色参数表
 │  ├─ shadowPuppet.ts         皮影戏台主逻辑（角色调度、台词驱动动作）
+│  ├─ puppetAct.ts            动作调度层：9 段动作库、〔act:x〕标记解析、整句排程、待机微动
+│  ├─ puppetMesh.ts           网格侧车读取（{slug}-mesh.json：颈线、加密列、头茬块）
 │  ├─ imagePuppet.ts          定妆图影人渲染、镜像与缩放
 │  ├─ puppetRig.ts            2D 骨骼定义与姿态插值
 │  ├─ puppetRods.ts           操纵杆与牵引线绘制（Canvas2D）
@@ -63,6 +65,7 @@
 ├─ public/
 │  ├─ echo/assets/models/     Echo 导出的文物 GLB / 纹理
 │  ├─ echo/assets/puppets/    历史人物定妆图
+│  ├─ echo/assets/puppets/arm/ 躯干/手臂贴图、权重图，以及 13 份网格侧车 `{slug}-mesh.json`
 │  ├─ echo/assets/stages/     戏台场景图
 │  ├─ theater/                小剧场音频与素材
 │  └─ venue/openvgal/         OpenVGAL 博物馆场地模板（MIT）
@@ -131,7 +134,24 @@ npm run dev:all
 
 云端合成结果会落到 `agent/museum-agent/data/tts-cache/`，同一句第二次播放不再计费。
 
-## 七、密钥配置
+## 七、皮影动作与网格
+
+戏台的动作不再"一句只演一个短片段"，而是按整句排程：
+
+- 动作库 9 段：`bow` 作揖、`point` 指点、`nod` 点头、`shake` 摇头、`chest` 抱拳、`raise` 惊怒后仰、`sigh` 长叹、`reveal` 侧身展示，以及补的两段长动作 `pace` 踱步（2.8 s）、`stroke` 抚须整冠（2 s）；弱反驳句自动拼成 `shake` 半段 + `chest` 半段。
+- 剧本每句带 1–2 个 `〔act:动作名〕` 标记（后端提示词第 18 条硬约束 + 兜底校正），前端 `parseActMarkers` 只认标点/破折号之后的位置，标记转成 0.6–0.8 s 的句中微动作。
+- 待机叠三层微动：主签低频漂移（±2 px / 3.6 s）、每 2–3 s 一次小幅偏头、说话期间颈骨 4.5 Hz ±2° 发声抖动（代替口型，动作播放时幅度减半，停后 0.2 s 平滑归零）。
+
+影人网格由离线管线烘焙成侧车 `public/echo/assets/puppets/arm/{slug}-mesh.json`：
+
+- 躯干 12 列，肩线上下各插 2 列（`colsShoulder: 14`），列坐标按人物肩点对齐；
+- 头茬与冠饰独立 8 列小网格，只绑颈骨，与躯干在颈部枢轴处留一列 0.5 权重软缝合，转头时冠饰不再被扯歪；
+- `neckV` 给出真实颈线位置，前端枢轴、操纵杆锚点都按它算；
+- 宽袍人物的袖摆（`sleeve` 块，绕腰骨二级摆动）已预留参数，需重烘 body（把袖子从躯干贴图里抠出）后才启用。
+
+侧车取不到时 `buildBodyMesh` 自动退回原来的 12 列均分网格，画面不会坏。
+
+## 八、密钥配置
 
 `agent/museum-agent/data/secrets.json`（已加入 .gitignore）保存本地密钥：
 
@@ -151,13 +171,13 @@ npm run dev:all
 
 没有配置密钥时，问答与剧场会退到本地模板，语音退到浏览器内置语音，页面仍可用。
 
-## 七、第三方资源与许可
+## 九、第三方资源与许可
 
 - 场地模板：OpenVGAL（MIT），见 `public/venue/openvgal/LICENSE`
 - 文物模型与扫描数据：来源于 Echo 导出包与公开馆藏，各自遵循原许可，详见 `ATTRIBUTION.md`
 - 本项目源码：MIT，见 `LICENSE`
 
-## 八、常见问题
+## 十、常见问题
 
 1. 页面能开但讲解不出声：确认后端 8300 已启动；若 MiniMax 余额不足，会自动改用浏览器语音，建议先在系统里装中文语音包。
 2. 剧本生成慢或质量不稳：免费模型 `glm-4-flash` 速度约 10–40 秒，若连续两稿不合格会自动升级到 `theater_escalate_model`。
