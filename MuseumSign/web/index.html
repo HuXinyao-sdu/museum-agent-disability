@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="博物馆手语问答与数字人讲解">
+  <title>手语讲解 · 博物馆手语问答</title>
+  <link rel="stylesheet" href="./css/style.css">
+</head>
+<body>
+  <div class="site-shell">
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="brand" aria-label="博物馆手语问答">
+          <span class="brand-mark" aria-hidden="true">博</span>
+          <span><span class="brand-title">博物馆手语问答</span><span class="brand-sub">MUSEUM SIGN LANGUAGE</span></span>
+        </div>
+        <nav class="nav" aria-label="博物馆栏目">
+          <span>首页</span><span>馆藏图鉴</span><span>趣味游戏</span><span class="current">手语讲解</span><span class="hall">进入展厅 ↗</span>
+        </nav>
+      </div>
+    </header>
+    <main class="main">
+      <div class="eyebrow">ACCESSIBLE EXHIBITION · 无障碍讲解</div>
+      <div class="hero">
+        <h1>文物有问，手语有答。</h1>
+      </div>
+      <form id="question-form" class="ask-panel" aria-label="展品提问">
+        <div class="ask-head"><label for="question-input">文字提问</label><span id="service-status" class="service-status" role="status">正在连接讲解服务…</span></div>
+        <div class="input-modes" role="tablist" aria-label="输入方式">
+          <button id="text-mode-button" class="input-mode active" type="button" role="tab" aria-selected="true">文字输入</button>
+          <button id="camera-mode-button" class="input-mode" type="button" role="tab" aria-selected="false">视频手语输入</button>
+        </div>
+        <div class="ask-row">
+          <input id="question-input" type="text" name="question" aria-label="请输入关于展品的问题" autocomplete="off" maxlength="240" placeholder="请输入关于展品的问题" required>
+          <button id="ask-button" type="submit"><span id="ask-button-text">生成手语解答</span> <b aria-hidden="true">↗</b></button>
+        </div>
+        <div id="camera-panel" class="camera-panel" hidden>
+          <div class="camera-layout">
+            <div class="camera-preview">
+              <video id="sign-camera" playsinline muted aria-label="手语摄像头预览"></video>
+              <canvas id="sign-camera-overlay" aria-hidden="true"></canvas>
+            </div>
+            <div class="camera-copy">
+              <p class="camera-help">一次上传或录制一整句手语提问。当前展示支持“青铜象尊是什么造型？”“水月观音像是什么时期的？”“鹿角珊瑚的形状像什么？”三句；识别后自动生成中文与手语回答。</p>
+              <div class="camera-buttons">
+                <input id="camera-file" type="file" accept=".mp4,.webm,.mov,.mkv,.avi,.m4v,video/mp4,video/webm,video/quicktime" hidden aria-label="选择整句手语视频">
+                <button id="camera-upload" class="primary" type="button">上传整句视频</button>
+                <button id="camera-start" class="primary" type="button">开始录制整句</button>
+                <button id="camera-stop" type="button" disabled>结束录制并识别</button>
+                <button id="camera-clear" type="button">清空识别结果</button>
+              </div>
+              <div class="camera-result-label">识别出的手语词条顺序</div>
+              <div id="camera-gloss-list" class="camera-glosses" aria-live="polite"><span>尚未识别动作</span></div>
+              <div id="camera-confidence" class="camera-confidence" role="status">请选择视频文件，或使用摄像头录制。</div>
+            </div>
+          </div>
+        </div>
+        <div id="demo-questions" class="examples" hidden><span>试试提问</span></div>
+        <p id="request-status" class="request-status" role="status" aria-live="polite"></p>
+      </form>
+      <section class="experience" aria-label="中文与手语讲解结果">
+        <div class="story">
+          <div class="section-label"><span class="dot" aria-hidden="true"></span> ANSWER OUTPUT / 讲解回答</div>
+          <h2>中文回答</h2>
+          <div id="result-meta" class="artifact-meta">等待提问</div>
+          <div class="rule"></div>
+          <p class="answer-label">讲解内容</p>
+          <p id="answer-text" class="answer">请在上方输入问题，获取展品讲解。</p>
+          <div id="answer-detail" class="answer-detail"></div>
+          <div id="sources" class="sources" hidden><span>资料来源</span><ul id="source-list"></ul></div>
+          <div class="gloss-wrap">
+            <div class="gloss-head"><span>手语词条顺序</span><em id="gloss-note">按视频播放顺序排列</em></div>
+            <div id="gloss-list" class="glosses" aria-label="手语词条顺序"><span>提问后显示词条</span></div>
+            <div id="missing-section" class="missing-section" hidden><span>暂缺动作词条</span><div id="missing-list" class="missing-list"></div></div>
+          </div>
+        </div>
+        <div class="stage">
+          <div class="stage-top"><span>数字人手语视频</span><span id="video-pill" class="pill">等待提问</span></div>
+          <div class="avatar-frame">
+            <div id="video-placeholder" class="video-placeholder"><img id="avatar-still" src="./images/avatar.png" alt="蓝白旗袍女性讲解员的待机画面"></div>
+            <iframe id="sign-viewer" title="数字人手语视频播放器" allowfullscreen hidden></iframe>
+          </div>
+          <div id="video-status" class="video-status" role="status">提问后在此播放数字人手语动画。</div>
+        </div>
+      </section>
+      <div class="under-note"><span>手语动作持续校验中</span><span class="line"></span><span>无障碍讲解</span></div>
+    </main>
+  </div>
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>
