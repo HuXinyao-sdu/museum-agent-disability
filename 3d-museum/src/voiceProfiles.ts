@@ -12,7 +12,31 @@ export type VoiceProfile = {
   emotion?: string;
   /** 该人物专用的合成模型，不填则用服务端默认 speech-02-hd */
   model?: string;
+  /** minimax = 云端定制音色；browser = 本机浏览器语音（零成本） */
+  engine?: "minimax" | "browser";
 };
+
+/**
+ * 语音模式，可用 URL 参数 ?tts= 切换：
+ *   mix（默认）只让旗舰人物走 MiniMax 定制音色，其余全部浏览器语音
+ *   browser     全部浏览器语音，零 API 开销
+ *   cloud       全部走 MiniMax（答辩如果网络与额度都宽裕时才用）
+ */
+export type TtsMode = "mix" | "browser" | "cloud";
+
+/** 免费用量：只保留四位旗舰人物的云端定制音色，其余同性别共用本机音色 */
+export const CLOUD_FLAGSHIP = new Set(["qinshihuang", "sushi", "liqingzhao", "wuzetian"]);
+
+export function ttsMode(): TtsMode {
+  if (typeof window === "undefined") return "mix";
+  try {
+    const v = new URLSearchParams(window.location.search).get("tts");
+    if (v === "browser" || v === "cloud") return v;
+  } catch {
+    /* 忽略 */
+  }
+  return "mix";
+}
 
 export const VOICE_PROFILES = {
   // 秦始皇：voice_design 定制帝王声，speech-02-hd + 1.12 倍速（对应用户验收的 qsh_A_v3.mp3）
@@ -64,15 +88,34 @@ const MATCHERS: Array<[RegExp, keyof typeof VOICE_PROFILES]> = [
 
 /** 按人物身份信息匹配音色档案；未命中返回 null（调用方回退浏览器语音） */
 export function getVoiceProfile(title = "", identity = "", persona = ""): VoiceProfile | null {
+  const key = profileKey(title, identity, persona);
+  return key ? VOICE_PROFILES[key] : null;
+}
+
+/** 命中的人物档案 key，用于判断是否旗舰人物 */
+function profileKey(title = "", identity = "", persona = ""): keyof typeof VOICE_PROFILES | null {
   // 先只认标题，避免 persona 文本里提到别的人物名时串音色
   for (const [re, key] of MATCHERS) {
-    if (re.test(title)) return VOICE_PROFILES[key];
+    if (re.test(title)) return key;
   }
   const hay = `${identity} ${persona}`;
   for (const [re, key] of MATCHERS) {
-    if (re.test(hay)) return VOICE_PROFILES[key];
+    if (re.test(hay)) return key;
   }
   return null;
+}
+
+/**
+ * 是否该让这位人物走云端定制音色。
+ * mix 模式下只有 CLOUD_FLAGSHIP 里的旗舰人物返回档案，其余一律返回 null → 前端走浏览器语音，不花钱。
+ */
+export function getCloudVoiceProfile(title = "", identity = "", persona = ""): VoiceProfile | null {
+  const mode = ttsMode();
+  if (mode === "browser") return null;
+  const key = profileKey(title, identity, persona);
+  if (!key) return null;
+  if (mode === "mix" && !CLOUD_FLAGSHIP.has(key)) return null;
+  return VOICE_PROFILES[key];
 }
 
 export const NARRATOR_PROFILE: VoiceProfile = VOICE_PROFILES.narrator;
