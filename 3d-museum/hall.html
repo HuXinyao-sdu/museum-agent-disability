@@ -81,6 +81,26 @@
           </section>
         </div>
       </aside>
+      <button class="signwin-toggle" id="signwin-toggle" type="button" title="手语小窗：接入同学电脑上的手语问答" aria-controls="signwin" aria-expanded="false">手</button>
+      <section class="signwin" id="signwin" aria-label="手语智能问答小窗" hidden>
+        <header class="signwin-head">
+          <span class="signwin-title">手语智能问答</span>
+          <span class="signwin-status" id="signwin-status" data-state="idle" title="待连接">待连接</span>
+          <div class="signwin-actions">
+            <button type="button" data-act="reload" title="重新连接">↻</button>
+            <button type="button" data-act="size" title="放大 / 还原">⤢</button>
+            <button type="button" data-act="config" title="设置地址">⚙</button>
+            <button type="button" data-act="open" title="在新窗口打开">↗</button>
+            <button type="button" data-act="close" title="收起">✕</button>
+          </div>
+        </header>
+        <div class="signwin-config" id="signwin-config" hidden>
+          <input id="signwin-url" type="text" inputmode="url" placeholder="http://192.168.1.20:8765/tools/output_preview/?embedded=1" autocomplete="off" />
+          <button id="signwin-save" type="button">接入</button>
+          <p>填同学电脑的局域网地址。对方需在同一局域网、已启动服务并放行端口；也可在网址后加 <code>?sign=地址</code> 临时指定。</p>
+        </div>
+        <iframe id="signwin-frame" title="手语智能问答" loading="lazy" allow="microphone; camera; autoplay" referrerpolicy="no-referrer"></iframe>
+      </section>
       <section class="info-card" id="info-card" aria-live="polite">
         <div class="info-card-head">
           <p class="kicker">华夏珍宝 · 馆内陈列</p>
