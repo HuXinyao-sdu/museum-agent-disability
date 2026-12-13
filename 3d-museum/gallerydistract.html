@@ -244,6 +244,7 @@
     import { DRACOLoader } from "three/addons/loaders/DRACOLoader.js";
     import { OrbitControls } from "three/addons/controls/OrbitControls.js";
     import { t, getLang } from "/src/lang.ts";
+    import { LENS_ARTS, mountArtifactLens } from "/src/patternLens.ts";
 
     const ARTIFACTS = {
       siyangfangzun: {
@@ -709,13 +710,14 @@
         patternSprites.forEach((s) => scene.remove(s));
         patternSprites.length = 0;
         addPatternSpots(currentModel, id);
+        mountArtifactLens({ container, id, name: art.name });
         const hasPatterns = (PATTERN_SPOTS[id] || []).length > 0;
         let hint = document.querySelector(".pattern-tip");
         if (hasPatterns) {
           if (!hint) {
             hint = document.createElement("div");
             hint.className = "pattern-tip";
-            hint.textContent = t("g_speak_tip");
+            hint.textContent = LENS_ARTS[id] ? "点击右下放大镜 · 查看纹饰细节" : t("g_speak_tip");
             container.appendChild(hint);
           }
         } else if (hint) {
@@ -808,6 +810,8 @@
     }
 
     function addPatternSpots(model, artId) {
+      // 已接入「文物放大镜」的器物改用金线解析层，不再叠加金色光标
+      if (LENS_ARTS[artId]) return;
       const spots = PATTERN_SPOTS[artId];
       if (!spots || !spots.length) return;
       const box = new THREE.Box3().setFromObject(model);
@@ -844,6 +848,21 @@
     function closePatternPanel() {
       patternPanel.classList.remove("open");
     }
+
+    // 文物放大镜：点击金线热区时，把释义送进右侧纹饰面板（不遮挡文物）
+    window.__lensPanelHooked = true;
+    window.addEventListener("lens-spot", (ev) => {
+      const s = ev.detail;
+      if (!s) return;
+      patternPanelBody.innerHTML = "";
+      const item = document.createElement("div");
+      item.className = "pattern-item";
+      item.innerHTML = `<p class="p-name"><em>◆</em>${s.name}</p><p class="p-desc">${s.kind} · ${s.era}<br/>${s.desc}</p>`;
+      patternPanelBody.appendChild(item);
+      const nm = document.getElementById("detail-title")?.textContent || "本件文物";
+      patternPanelSub.textContent = nm + " · 纹饰解析";
+      patternPanel.classList.add("open");
+    });
 
     renderer.domElement.addEventListener("pointerdown", (e) => {
       if (!patternSprites.length) return;

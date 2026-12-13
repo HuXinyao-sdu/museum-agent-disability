@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <title>film smoke test</title>
+    <link rel="stylesheet" href="/src/styles.css" />
+    <style>
+      body { margin: 0; background: #0b0b0d; display: grid; place-items: center; height: 100vh; }
+      #box { width: 960px; aspect-ratio: 16 / 9; position: relative; }
+    </style>
+  </head>
+  <body>
+    <div id="box" class="shadow-stage"></div>
+    <script type="module">
+      import { createFilmPlayer, loadFilms, findFilm } from "/src/theaterFilm.ts";
+      const params = new URLSearchParams(location.search);
+      const doc = await loadFilms();
+      const film = findFilm(doc, params.get("film") || "matafeiyan");
+      if (!film) {
+        document.title = "NO FILM";
+      } else {
+        const p = createFilmPlayer(film);
+        document.getElementById("box").appendChild(p.el);
+        p.play();
+        if (params.get("big")) {
+          p.el.querySelector('[data-role="full"]')?.click();
+        }
+        document.title = "PLAYING " + film.title;
+      }
+    </script>
+  </body>
+</html>

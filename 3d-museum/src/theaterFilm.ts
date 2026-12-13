@@ -1,0 +1,602 @@
+// 展厅「电影化短片」播放器
+// 数据源：/theater/films.json（每件文物 5 个镜头，旁白字幕按镜头切换）
+//
+// 播放形态：整屏 16:9 覆盖在戏台之上，镜头之间交叉淡切。
+// 为了切镜不卡，视频用两层 <video> 轮流承载：A 层在播时，B 层已经在后台把下一镜缓冲好，
+// 切镜只是把 B 层淡入、A 层淡出，不再出现「黑场等一下」的停顿。
+// 播放期间通过 theater-film 事件通知主场景暂停 3D 渲染，把 GPU 让给视频解码。
+
+export type FilmShot = {
+  n: number;
+  sec: number;
+  file: string;
+  caption: string;
+  prompt?: string;
+};
+
+export type FilmFull = {
+  file: string;
+  duration: number;
+  burnedCaptions?: boolean;
+  cues?: { t: number; text: string }[];
+};
+
+export type Film = {
+  id: string;
+  title: string;
+  artifactName: string;
+  era: string;
+  character?: { name: string; img?: string; role?: string };
+  anchor?: string;
+  shots: FilmShot[];
+  full?: FilmFull;
+};
+
+type FilmsDoc = { version: number; ratio?: string; films: Film[] };
+
+let cache: FilmsDoc | null = null;
+let loading: Promise<FilmsDoc | null> | null = null;
+
+const BASE = "/theater/";
+
+export async function loadFilms(): Promise<FilmsDoc | null> {
+  if (cache) return cache;
+  if (loading) return loading;
+  loading = fetch(`${BASE}films.json`)
+    .then((r) => (r.ok ? (r.json() as Promise<FilmsDoc>) : null))
+    .then((doc) => {
+      cache = doc;
+      return doc;
+    })
+    .catch(() => null);
+  return loading;
+}
+
+export function findFilm(doc: FilmsDoc | null, artifactId: string): Film | null {
+  if (!doc || !artifactId) return null;
+  return doc.films.find((f) => f.id === artifactId) ?? null;
+}
+
+function shotUrl(file: string) {
+  return `${BASE}${file}`;
+}
+
+export type FilmPlayerHandle = {
+  el: HTMLDivElement;
+  play: () => void;
+  destroy: () => void;
+};
+
+export function createFilmPlayer(film: Film, opts: { onClose?: () => void } = {}): FilmPlayerHandle {
+  // 有整合版（片头 + 五镜 + 转场 + 片尾）就直接播这一支成片，没有则退回逐镜播放
+  if (film.full) return createSinglePlayer(film, film.full, opts);
+  return createShotPlayer(film, opts);
+}
+
+function playerMarkup(film: Film, opts: { doubled: boolean; countText: string }) {
+  const videos = opts.doubled
+    ? `<video class="film-video layer a" playsinline preload="auto" muted disablepictureinpicture></video>
+       <video class="film-video layer b" playsinline preload="auto" muted disablepictureinpicture></video>`
+    : `<video class="film-video layer a" playsinline preload="auto" muted disablepictureinpicture></video>`;
+  return `
+    ${videos}
+    <div class="film-vignette"></div>
+    <div class="film-head">
+      <span class="film-title">${escapeHtml(film.title)}</span>
+      <span class="film-meta">${escapeHtml(film.artifactName)} · ${escapeHtml(film.era)}</span>
+    </div>
+    <div class="film-caption" data-role="caption"></div>
+    <div class="film-foot">
+      <i class="film-progress"><b data-role="bar"></b></i>
+      <span class="film-count" data-role="count">${escapeHtml(opts.countText)}</span>
+      <button class="film-icon" type="button" data-role="sound" title="旁白声音开/关">🔊</button>
+      <button class="film-icon" type="button" data-role="full" title="全屏观看（Esc 退出）">⛶</button>
+      <button class="film-icon" type="button" data-role="close" title="退出影片">✕</button>
+    </div>
+    <div class="film-hit" data-role="hit" title="点击暂停/继续"></div>
+  `;
+}
+
+// 声音与全屏这两块在两种播放模式下都一样，抽出来复用
+function bindChrome(args: {
+  el: HTMLDivElement;
+  film: Film;
+  fullBtn: HTMLButtonElement | null;
+  soundBtn: HTMLButtonElement | null;
+  onToggleSound: (on: boolean) => void;
+  onClose?: () => void;
+}) {
+  const { el, fullBtn, soundBtn } = args;
+  const canSpeak = typeof window.speechSynthesis !== "undefined" && typeof SpeechSynthesisUtterance !== "undefined";
+  let soundOn = canSpeak && localStorage.getItem("film-sound") !== "off";
+
+  const paintSound = () => {
+    if (!soundBtn) return;
+    soundBtn.textContent = soundOn ? "🔊" : "🔇";
+    soundBtn.disabled = !canSpeak;
+    soundBtn.style.opacity = canSpeak ? "1" : "0.35";
+  };
+  paintSound();
+
+  const speak = (text: string) => {
+    if (!canSpeak || !soundOn || !text) return;
+    try {
+      window.speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = "zh-CN";
+      u.rate = 0.96;
+      const voices = window.speechSynthesis.getVoices();
+      const zh = voices.find((v) => /zh[-_]CN/i.test(v.lang)) ?? voices.find((v) => /^zh/i.test(v.lang));
+      if (zh) u.voice = zh;
+      window.speechSynthesis.speak(u);
+    } catch {
+      /* 语音不可用就不发声 */
+    }
+  };
+  const stopSpeak = () => {
+    if (!canSpeak) return;
+    try {
+      window.speechSynthesis.cancel();
+    } catch {
+      /* ignore */
+    }
+  };
+
+  const paintFull = () => {
+    if (!fullBtn) return;
+    const on = document.fullscreenElement === el;
+    fullBtn.textContent = on ? "⛗" : "⛶";
+    fullBtn.title = on ? "退出全屏（Esc）" : "全屏观看（Esc 退出）";
+  };
+  fullBtn?.addEventListener("click", async (e) => {
+    e.stopPropagation();
+    try {
+      if (document.fullscreenElement === el) await document.exitFullscreen();
+      else await el.requestFullscreen();
+    } catch {
+      el.classList.toggle("film-big");
+    }
+    paintFull();
+  });
+  document.addEventListener("fullscreenchange", paintFull);
+
+  soundBtn?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    soundOn = !soundOn;
+    localStorage.setItem("film-sound", soundOn ? "on" : "off");
+    paintSound();
+    args.onToggleSound(soundOn);
+  });
+
+  el.querySelector<HTMLButtonElement>('[data-role="close"]')?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    args.onClose?.();
+  });
+
+  return { speak, stopSpeak, isSoundOn: () => soundOn, paintSound };
+}
+
+// —— 整合版：一支带片头、转场、片尾和烧入字幕的成片 ——
+function createSinglePlayer(
+  film: Film,
+  full: FilmFull,
+  opts: { onClose?: () => void } = {},
+): FilmPlayerHandle {
+  const cues = full.cues ?? [];
+  const el = document.createElement("div");
+  el.className = "film-player";
+  el.innerHTML = playerMarkup(film, { doubled: false, countText: `${Math.round(full.duration)} 秒` });
+
+  const video = el.querySelector<HTMLVideoElement>(".film-video")!;
+  const caption = el.querySelector<HTMLDivElement>('[data-role="caption"]')!;
+  const bar = el.querySelector<HTMLElement>('[data-role="bar"]')!;
+  const hit = el.querySelector<HTMLElement>('[data-role="hit"]')!;
+  const fullBtn = el.querySelector<HTMLButtonElement>('[data-role="full"]');
+  const soundBtn = el.querySelector<HTMLButtonElement>('[data-role="sound"]');
+
+  // 字幕已经烧进画面，播放器不再叠加一层，避免双重字幕
+  if (full.burnedCaptions) caption.style.display = "none";
+
+  let destroyed = false;
+  let cueIndex = -1;
+
+  const cueAt = (t: number) => {
+    let found = -1;
+    for (let i = 0; i < cues.length; i++) {
+      if (cues[i].t <= t) found = i;
+      else break;
+    }
+    return found;
+  };
+
+  const chrome = bindChrome({
+    el,
+    film,
+    fullBtn,
+    soundBtn,
+    onToggleSound: (on) => {
+      if (on) {
+        const idx = cueAt(video.currentTime);
+        if (idx >= 0) chrome.speak(cues[idx].text);
+      } else {
+        chrome.stopSpeak();
+      }
+    },
+    onClose: opts.onClose,
+  });
+
+  video.src = shotUrl(full.file);
+  video.preload = "auto";
+  video.load();
+
+  video.addEventListener("timeupdate", () => {
+    if (destroyed) return;
+    const t = video.currentTime || 0;
+    bar.style.width = `${Math.min(100, (t / (full.duration || video.duration || 1)) * 100)}%`;
+    if (!cues.length) return;
+    const idx = cueAt(t);
+    if (idx !== cueIndex) {
+      cueIndex = idx;
+      if (idx >= 0) chrome.speak(cues[idx].text);
+    }
+  });
+
+  video.addEventListener("pause", () => {
+    el.classList.add("paused");
+    chrome.stopSpeak();
+  });
+  video.addEventListener("loadeddata", () => video.classList.add("in"), { once: true });
+  video.addEventListener("play", () => {
+    video.classList.add("in");
+    el.classList.remove("paused");
+  });
+  video.addEventListener("ended", () => {
+    el.classList.add("ended");
+    bar.style.width = "100%";
+    chrome.stopSpeak();
+  });
+
+  hit.addEventListener("click", () => {
+    if (el.classList.contains("ended")) {
+      video.currentTime = 0;
+      cueIndex = -1;
+      el.classList.remove("ended");
+      void video.play().catch(() => {});
+      return;
+    }
+    if (video.paused) void video.play().catch(() => {});
+    else video.pause();
+  });
+
+  return {
+    el,
+    play: () => {
+      video.classList.add("in");
+      void video.play().catch(() => {});
+    },
+    destroy: () => {
+      destroyed = true;
+      chrome.stopSpeak();
+      if (document.fullscreenElement === el) void document.exitFullscreen().catch(() => {});
+      video.pause();
+      video.removeAttribute("src");
+      video.load();
+      el.remove();
+    },
+  };
+}
+
+// —— 逐镜版：没有整合成片时的兜底，两层 video 轮转预缓冲 ——
+function createShotPlayer(film: Film, opts: { onClose?: () => void } = {}): FilmPlayerHandle {
+  const el = document.createElement("div");
+  el.className = "film-player";
+  el.innerHTML = `
+    <video class="film-video layer a" playsinline preload="auto" muted disablepictureinpicture></video>
+    <video class="film-video layer b" playsinline preload="auto" muted disablepictureinpicture></video>
+    <div class="film-vignette"></div>
+    <div class="film-head">
+      <span class="film-title">${escapeHtml(film.title)}</span>
+      <span class="film-meta">${escapeHtml(film.artifactName)} · ${escapeHtml(film.era)}</span>
+    </div>
+    <div class="film-caption" data-role="caption"></div>
+    <div class="film-foot">
+      <i class="film-progress"><b data-role="bar"></b></i>
+      <span class="film-count" data-role="count">1 / ${film.shots.length}</span>
+      <button class="film-icon" type="button" data-role="sound" title="旁白声音开/关">🔊</button>
+      <button class="film-icon" type="button" data-role="full" title="全屏观看（Esc 退出）">⛶</button>
+      <button class="film-icon" type="button" data-role="close" title="退出影片">✕</button>
+    </div>
+    <div class="film-hit" data-role="hit" title="点击暂停/继续"></div>
+  `;
+
+  const layers = Array.from(el.querySelectorAll<HTMLVideoElement>(".film-video"));
+  const caption = el.querySelector<HTMLDivElement>('[data-role="caption"]')!;
+  const bar = el.querySelector<HTMLElement>('[data-role="bar"]')!;
+  const count = el.querySelector<HTMLElement>('[data-role="count"]')!;
+  const hit = el.querySelector<HTMLElement>('[data-role="hit"]')!;
+  const fullBtn = el.querySelector<HTMLButtonElement>('[data-role="full"]');
+  const soundBtn = el.querySelector<HTMLButtonElement>('[data-role="sound"]');
+
+  let index = -1;          // 当前镜头序号
+  let active = -1;         // 当前在播的层（0 / 1）
+  let destroyed = false;
+  let captionTimer = 0;
+  const duration = film.shots.reduce((s, x) => s + (x.sec || 8), 0);
+
+  const totalBefore = (i: number) => film.shots.slice(0, i).reduce((s, x) => s + (x.sec || 8), 0);
+  const live = () => (active >= 0 ? layers[active] : null);
+
+  // —— 旁白：模型只出画面不出声，这里用浏览器中文语音念字幕 ——
+  const canSpeak = typeof window.speechSynthesis !== "undefined" && typeof SpeechSynthesisUtterance !== "undefined";
+  let soundOn = canSpeak && localStorage.getItem("film-sound") !== "off";
+  const paintSound = () => {
+    if (!soundBtn) return;
+    soundBtn.textContent = soundOn ? "🔊" : "🔇";
+    soundBtn.disabled = !canSpeak;
+    soundBtn.style.opacity = canSpeak ? "1" : "0.35";
+  };
+  paintSound();
+
+  function speak(text: string) {
+    if (!canSpeak || !soundOn || !text) return;
+    try {
+      window.speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = "zh-CN";
+      u.rate = 0.96;
+      const voices = window.speechSynthesis.getVoices();
+      const zh = voices.find((v) => /zh[-_]CN/i.test(v.lang)) ?? voices.find((v) => /^zh/i.test(v.lang));
+      if (zh) u.voice = zh;
+      window.speechSynthesis.speak(u);
+    } catch {
+      /* 语音不可用就不发声，不影响画面 */
+    }
+  }
+
+  function stopSpeak() {
+    if (!canSpeak) return;
+    try {
+      window.speechSynthesis.cancel();
+    } catch {
+      /* ignore */
+    }
+  }
+
+  function paintProgress(extra: number) {
+    bar.style.width = `${Math.min(100, ((totalBefore(index) + extra) / duration) * 100)}%`;
+  }
+
+  function showCaption(text: string) {
+    window.clearTimeout(captionTimer);
+    caption.textContent = text;
+    caption.classList.remove("out");
+    const hold = Math.max(1600, (film.shots[index]?.sec ?? 8) * 1000 - 700);
+    captionTimer = window.setTimeout(() => caption.classList.add("out"), hold);
+  }
+
+  // 把某一镜准备到指定层上（不播放），返回该层
+  function stage(i: number, layerIdx: number) {
+    const layer = layers[layerIdx];
+    const url = shotUrl(film.shots[i].file);
+    if (layer.dataset.src !== url) {
+      layer.dataset.src = url;
+      layer.src = url;
+      layer.load();
+    }
+    return layer;
+  }
+
+  function preloadNext(i: number) {
+    const next = i + 1;
+    if (next >= film.shots.length) return;
+    // 用当前空闲的那一层做预缓冲，切镜时直接淡入
+    stage(next, active === 0 ? 1 : 0);
+  }
+
+  function playShot(i: number) {
+    if (destroyed) return;
+    if (i >= film.shots.length) {
+      count.textContent = `${film.shots.length} / ${film.shots.length}`;
+      bar.style.width = "100%";
+      window.setTimeout(() => {
+        if (!destroyed && index >= film.shots.length) el.classList.add("ended");
+      }, 1200);
+      index = film.shots.length;
+      return;
+    }
+
+    const prev = live();
+    const layerIdx = active === 0 ? 1 : 0;
+    const layer = stage(i, layerIdx);
+    const shot = film.shots[i];
+    index = i;
+    count.textContent = `${i + 1} / ${film.shots.length}`;
+    el.classList.remove("ended");
+
+    let started = false;
+    const start = () => {
+      if (started || destroyed || index !== i) return;
+      started = true;
+      active = layerIdx;
+      layer.currentTime = 0;
+      layer.classList.add("in");
+      if (prev && prev !== layer) {
+        prev.classList.remove("in");
+        // 交叉淡切期间两层都在播，等淡出结束再停掉旧层并回收
+        const old = prev;
+        window.setTimeout(() => {
+          if (old === live()) return;
+          old.pause();
+        }, 460);
+      }
+      void layer.play().catch(() => {});
+      showCaption(shot.caption ?? "");
+      speak(shot.caption ?? "");
+      preloadNext(i);
+    };
+
+    if (layer.readyState >= 3) start();
+    else {
+      layer.addEventListener("canplay", start, { once: true });
+      window.setTimeout(start, 1500); // 兜底：迟迟不就绪也推进，避免卡死黑场
+    }
+  }
+
+  layers.forEach((layer) => {
+    layer.addEventListener("timeupdate", () => {
+      if (layer !== live() || index < 0 || index >= film.shots.length) return;
+      const cur = Number.isFinite(layer.currentTime) ? layer.currentTime : 0;
+      const cap = film.shots[index].sec;
+      const len = Number.isFinite(layer.duration) && layer.duration > 0 ? Math.min(layer.duration, cap) : cap;
+      paintProgress(Math.min(cur, len));
+      if (cur >= len - 0.08) playShot(index + 1);
+    });
+    layer.addEventListener("ended", () => {
+      if (layer === live()) playShot(index + 1);
+    });
+    layer.addEventListener("error", () => {
+      if (!destroyed && layer === live()) playShot(index + 1);
+    });
+  });
+
+  hit.addEventListener("click", () => {
+    if (el.classList.contains("ended")) {
+      el.classList.remove("ended");
+      index = -1;
+      playShot(0);
+      return;
+    }
+    const layer = live();
+    if (!layer) return;
+    if (layer.paused) {
+      void layer.play().catch(() => {});
+      el.classList.remove("paused");
+      showCaption(film.shots[index]?.caption ?? "");
+      speak(film.shots[index]?.caption ?? "");
+    } else {
+      layer.pause();
+      el.classList.add("paused");
+      stopSpeak();
+    }
+  });
+
+  // —— 全屏 ——
+  const paintFull = () => {
+    if (!fullBtn) return;
+    const on = document.fullscreenElement === el;
+    fullBtn.textContent = on ? "⛗" : "⛶";
+    fullBtn.title = on ? "退出全屏（Esc）" : "全屏观看（Esc 退出）";
+  };
+  fullBtn?.addEventListener("click", async (e) => {
+    e.stopPropagation();
+    try {
+      if (document.fullscreenElement === el) await document.exitFullscreen();
+      else await el.requestFullscreen();
+    } catch {
+      el.classList.toggle("film-big"); // 被拒绝时退回页面级全屏
+    }
+    paintFull();
+  });
+  document.addEventListener("fullscreenchange", paintFull);
+
+  soundBtn?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    soundOn = !soundOn;
+    localStorage.setItem("film-sound", soundOn ? "on" : "off");
+    paintSound();
+    if (soundOn) speak(film.shots[index]?.caption ?? "");
+    else stopSpeak();
+  });
+
+  el.querySelector<HTMLButtonElement>('[data-role="close"]')?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    opts.onClose?.();
+  });
+
+  return {
+    el,
+    play: () => playShot(0),
+    destroy: () => {
+      destroyed = true;
+      window.clearTimeout(captionTimer);
+      stopSpeak();
+      if (document.fullscreenElement === el) void document.exitFullscreen().catch(() => {});
+      layers.forEach((layer) => {
+        layer.pause();
+        layer.removeAttribute("src");
+        layer.load();
+      });
+      el.remove();
+    },
+  };
+}
+
+function escapeHtml(text: string) {
+  return text.replace(/[&<>"']/g, (c) => {
+    switch (c) {
+      case "&":
+        return "&amp;";
+      case "<":
+        return "&lt;";
+      case ">":
+        return "&gt;";
+      case '"':
+        return "&quot;";
+      default:
+        return "&#39;";
+    }
+  });
+}
+
+// 在戏台上挂一个「影片模式」开关：有对应短片时出现，点击后整屏播放
+export async function attachFilmMode(args: {
+  stage: HTMLElement | null;
+  controls: HTMLElement | null;
+  artifactId: string;
+  onEnter?: () => void;
+}): Promise<void> {
+  const { stage, controls, artifactId } = args;
+  if (!stage || !controls || !artifactId) return;
+  const doc = await loadFilms();
+  const film = findFilm(doc, artifactId);
+  if (!film || stage.querySelector(".film-launch")) return;
+
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "shadow-btn film-launch";
+  btn.dataset.filmId = film.id;
+  btn.textContent = `🎬 观看短片《${film.title}》`;
+  btn.title = `${film.artifactName} · ${film.era}`;
+  controls.appendChild(btn);
+
+  let player: FilmPlayerHandle | null = null;
+
+  const enter = () => {
+    if (player) return;
+    args.onEnter?.();
+    player = createFilmPlayer(film, { onClose: close });
+    stage.classList.add("film-on");
+    stage.appendChild(player.el);
+    btn.disabled = true;
+    // 让 3D 展厅暂停渲染，把 GPU / CPU 让给视频
+    window.dispatchEvent(new CustomEvent("theater-film", { detail: { on: true } }));
+    window.requestAnimationFrame(() => player?.play());
+  };
+
+  const close = () => {
+    player?.destroy();
+    player = null;
+    stage.classList.remove("film-on");
+    btn.disabled = false;
+    window.dispatchEvent(new CustomEvent("theater-film", { detail: { on: false } }));
+  };
+
+  btn.addEventListener("click", enter);
+
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key !== "Escape" || !player) return;
+    if (document.fullscreenElement) return; // Esc 先退出全屏，不关影片
+    close();
+  };
+  window.addEventListener("keydown", onKey);
+}

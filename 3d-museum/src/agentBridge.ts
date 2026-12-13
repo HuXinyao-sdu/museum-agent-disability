@@ -8,6 +8,13 @@
 
 import type { WorldArtifact } from "./worldArtifacts";
 import * as THREE from "three";
+import type { ShadowPuppetHandle } from "./shadowPuppet";
+import { createImagePuppet } from "./imagePuppet";
+import { createArtifactRig, renderArtifactFrames, type ArtifactRigHandle } from "./artifactSilhouette";
+import { resolveStageScene, plateUrl } from "./stageBackdrop";
+import { attachFilmMode } from "./theaterFilm";
+import { getVoiceProfile, type VoiceProfile } from "./voiceProfiles";
+import { prepareMiniMax, playBrowserSpeech, stopSpeech, type PreparedSpeech } from "./tts";
 
 // 预加载浏览器 TTS voice 列表，避免首次说话延迟
 if ("speechSynthesis" in window) {
@@ -263,25 +270,25 @@ function appendChat(role: "user" | "bot", text: string) {
 }
 
 // 通用：按人物身份用 TTS 朗读一段文字
-let currentAudio: HTMLAudioElement | null = null;
-
+// 优先走 MiniMax 云端音色（音色与人物身份绑定），失败时回退浏览器本地语音。
 async function speakAsChar(text: string, char: AgentCharacter) {
-  if (currentAudio) { currentAudio.pause(); currentAudio = null; }
-  window.speechSynthesis.cancel();
-  await new Promise(r => setTimeout(r, 300));
+  stopSpeech();
   const cleanText = preprocessTtsText(text);
+  if (!cleanText) return;
   const v = getVoiceForChar(char);
-  const utter = new SpeechSynthesisUtterance(cleanText);
-  utter.lang = "zh-CN";
-  utter.rate = v.rate;
-  utter.pitch = v.pitch;
-  utter.volume = 1.0;
-  utter.volume = 1.0;
-  const voice = pickVoice(v.voiceName);
-  if (voice) utter.voice = voice;
-  // 避免长文本卡顿：分段用标点断句
-  utter.rate = v.rate;
-  window.speechSynthesis.speak(utter);
+  const profile = getVoiceProfile(char.title, char.identity, char.persona);
+  if (profile) {
+    try {
+      const prepared = await prepareMiniMax(cleanText, profile);
+      if (prepared) {
+        await prepared.play();
+        return;
+      }
+    } catch (e) {
+      console.warn("[tts] MiniMax 合成失败，回退浏览器语音：", e);
+    }
+  }
+  await playBrowserSpeech(cleanText, { rate: v.rate, pitch: v.pitch, voice: pickVoice(v.voiceName) });
 }
 
 // 预处理 TTS 文本：长专有名词前后加停顿，避免拆字读
@@ -724,24 +731,25 @@ function renderTheaterScript(script: string) {
   const silhouetteUrl = artId ? getArtifactSilhouetteUrl(artId) : null;
   const artifactBg = silhouetteUrl
     ? `<img class="shadow-artifact-img" src="${silhouetteUrl}" alt="" />`
-    : `<div class="shadow-artifact">🏺</div>`;
-  // 人物：优先用真实剪影图片，没有才用 SVG 兜底
-  const leftImg = getFigureImgUrl(charA, "left");
-  const rightImg = getFigureImgUrl(charB, "right");
+    : `<div class="shadow-artifact">🏺</div>`;  // 人物：2D 骨骼驱动的皮影影人（分层部件 + 枢轴关节 + 动作库）
+  // 幕上景：优先文物的朝代，其次主讲人物，最后才回落到唐
+  const stageScene = resolveStageScene([currentArtifact?.origin, currentArtifact?.period, charA.era, charB.era]);
   const leftRatio = getFigureHeightRatio(charA);
   const rightRatio = getFigureHeightRatio(charB);
-  const leftFigure = leftImg
-    ? `<img class="shadow-figure-img" src="${leftImg}" alt="${escapeHtml(charA.title)}" style="height:${leftRatio * 100}%" />`
-    : getFigureSvg(charA);
-  const rightFigure = rightImg
-    ? `<img class="shadow-figure-img" src="${rightImg}" alt="${escapeHtml(charB.title)}" style="height:${rightRatio * 100}%" />`
-    : getFigureSvg(charB);
+  shadowPuppets.left?.destroy();
+  shadowPuppets.right?.destroy();
+  shadowPuppets = {};
   kidsOutput.innerHTML = `
     <div class="shadow-box" id="shadow-box">
-      <div class="shadow-stage" id="shadow-stage">
-        <div id="shadow-artifact-slot">${artifactBg}</div>
-        <div class="shadow-figure left" id="shadow-left">${leftFigure}</div>
-        <div class="shadow-figure right" id="shadow-right">${rightFigure}</div>
+      <div class="shadow-stage" id="shadow-stage" style="background-image:url('${plateUrl()}')">
+        <div class="stage-screen" id="stage-screen">
+          <div class="stage-scrim" id="stage-scrim" style="background-image:url('${stageScene.scrim}')"></div>
+          <div class="stage-light"></div>
+          <div id="shadow-artifact-slot">${artifactBg}</div>
+          <div class="shadow-figure left" id="shadow-left"></div>
+          <div class="shadow-figure right" id="shadow-right"></div>
+        </div>
+        <div class="stage-scene-tag">${escapeHtml(stageScene.label)} · 幕上景</div>
         <div class="shadow-subtitle" id="shadow-subtitle">点击播放，观看两位历史人物讲解「${escapeHtml(currentArtifact?.name ?? "")}」</div>
         <button class="shadow-expand" id="shadow-expand" type="button" title="放大观看">⛶</button>
       </div>
@@ -752,17 +760,48 @@ function renderTheaterScript(script: string) {
     </div>
     <p class="agent-hint" style="margin-top:8px;font-size:11.5px;">${escapeHtml(charA.title)} × ${escapeHtml(charB.title)} · 皮影小剧场</p>`;
 
-  // 缓存没有时，异步渲染当前文物剪影并替换背景
-  if (!silhouetteUrl && currentArtifact?.model) {
-    const slot = kidsOutput.querySelector("#shadow-artifact-slot");
-    renderArtifactSilhouette(currentArtifact.model)
-      .then((dataUrl) => {
-        if (slot) {
-          slot.innerHTML = `<img class="shadow-artifact-img" src="${dataUrl}" alt="" />`;
-        }
+  // 生成两只可动影人（零显存，纯 SVG 骨架 + CSS/JS 关节动画）
+  const leftSlot = kidsOutput.querySelector<HTMLDivElement>("#shadow-left");
+  const rightSlot = kidsOutput.querySelector<HTMLDivElement>("#shadow-right");
+  if (leftSlot) {
+    const puppet = createImagePuppet({
+      name: charA.title.replace(/（.*?）/g, "").trim(),
+      roleText: `${charA.identity ?? ""} ${charA.persona ?? ""}`,
+      side: "left",
+      heightRatio: Math.min(0.96, leftRatio * 0.94),
+    });
+    leftSlot.appendChild(puppet.el);
+    shadowPuppets.left = puppet;
+    puppet.enter(80);
+  }
+  if (rightSlot) {
+    const puppet = createImagePuppet({
+      name: charB.title.replace(/（.*?）/g, "").trim(),
+      roleText: `${charB.identity ?? ""} ${charB.persona ?? ""}`,
+      side: "right",
+      heightRatio: Math.min(0.96, rightRatio * 0.94),
+    });
+    rightSlot.appendChild(puppet.el);
+    shadowPuppets.right = puppet;
+    puppet.enter(240);
+  }
+
+  // 文物上台：多角度剪影序列 + 待机自转（失败则保留 emoji 占位）
+  shadowArtifactRig?.destroy();
+  shadowArtifactRig = null;
+  const artSlot = kidsOutput.querySelector<HTMLDivElement>("#shadow-artifact-slot");
+  if (currentArtifact?.model) {
+    void renderArtifactFrames(currentArtifact.model, { cacheKey: `rig-v2:${currentArtifact.id}` })
+      .then((frames) => {
+        if (!artSlot || frames.length === 0) return;
+        artSlot.innerHTML = "";
+        const rig = createArtifactRig(frames);
+        artSlot.appendChild(rig.el);
+        rig.play();
+        shadowArtifactRig = rig;
       })
       .catch(() => {
-        // 渲染失败保留占位
+        // 模型加载或渲染失败：保留占位，不影响讲解
       });
   }
 
@@ -776,6 +815,14 @@ function renderTheaterScript(script: string) {
   const box = kidsOutput.querySelector<HTMLDivElement>("#shadow-box");
   const stage = kidsOutput.querySelector<HTMLDivElement>("#shadow-stage");
   const controls = kidsOutput.querySelector<HTMLDivElement>("#shadow-controls");
+
+  // 若该文物已有电影化短片，在控制条上加「观看短片」入口（没有短片则什么都不做）
+  void attachFilmMode({
+    stage,
+    controls,
+    artifactId: currentArtifact?.id ?? "",
+    onEnter: () => stopShadowTheater(),
+  });
   expandBtn?.addEventListener("click", (e) => {
     e.stopPropagation();
     e.preventDefault();
@@ -835,26 +882,62 @@ function matchFigure(speaker: string, charA: AgentCharacter, charB: AgentCharact
 let shadowPlaying = false;
 let shadowStoppedByUser = false;
 let shadowCurrentIndex = 0; // 记录当前播放到第几句，用于暂停后继续
+// 当前戏台上的两只骨骼影人（由 renderTheaterScript 创建）
+let shadowPuppets: { left?: ShadowPuppetHandle; right?: ShadowPuppetHandle } = {};
+// 台上的文物道具（多角度剪影 + 自转），由 renderTheaterScript 创建
+let shadowArtifactRig: ArtifactRigHandle | null = null;
+
+// 台词是否点到台上这件文物：命中文物名，或命中泛指的器物词
+function lineMentionsArtifact(text: string): boolean {
+  const name = currentArtifact?.name ?? "";
+  const core = name.replace(/[（(].*?[）)]/g, "").trim();
+  if (core.length >= 2 && text.includes(core)) return true;
+  return /此物|这件|这尊|此器|器物|纹饰|铭文|器身|器腹|这头|这匹|这面|这只/.test(text);
+}
+
+// 粗略估算一句话的朗读时长（中文 TTS 约 4.7 字/秒），用于把「念到文物」的时机对上
+function estimateSpeechMs(text: string, rate = 1): number {
+  const r = rate > 0 ? rate : 1;
+  return 220 + (text.length * 210) / r;
+}
+
+// 台词里第一次真正念到文物的位置：命中全名就用全名位置，只命中泛指词就取三成处
+function artifactMentionIndex(text: string): number {
+  const core = (currentArtifact?.name ?? "").replace(/[（(].*?[）)]/g, "").trim();
+  if (core.length >= 2) {
+    const idx = text.indexOf(core);
+    if (idx >= 0) return idx;
+  }
+  return Math.floor(text.length * 0.3);
+}
 
 function stopShadowTheater() {
   shadowPlaying = false;
   shadowStoppedByUser = true;
-  window.speechSynthesis.cancel();
-  const left = kidsOutput.querySelector("#shadow-left");
-  const right = kidsOutput.querySelector("#shadow-right");
+  stopSpeech();
+  // 放大模式下整块舞台会被搬到弹层里，所以这里全文档查找，不能用 kidsOutput
+  const left = document.querySelector("#shadow-left");
+  const right = document.querySelector("#shadow-right");
   left?.classList.remove("speaking");
   right?.classList.remove("speaking");
-  const sub = kidsOutput.querySelector<HTMLDivElement>("#shadow-subtitle");
+  shadowPuppets.left?.settle();
+  shadowPuppets.right?.settle();
+  shadowPuppets.left?.restPose?.();
+  shadowPuppets.right?.restPose?.();
+  shadowArtifactRig?.calm();
+  const sub = document.querySelector<HTMLDivElement>("#shadow-subtitle");
   if (sub) sub.textContent = "⏸ 讲解已暂停，点击播放继续";
 }
 
-// 根据人物身份选 TTS 音色参数
-function getVoiceForLine(line: ShadowLine, charA: AgentCharacter, charB: AgentCharacter): { rate: number; pitch: number; voiceName: string } {
-  if (line.isNarration) return { rate: 1.0, pitch: 0.9, voiceName: "男成熟" }; // 旁白用云扬
+// 根据人物身份选 TTS 音色参数（云端音色档案 + 浏览器兜底参数）
+function getVoiceForLine(line: ShadowLine, charA: AgentCharacter, charB: AgentCharacter): { rate: number; pitch: number; voiceName: string; profile: VoiceProfile | null } {
+  // 旁白沿用 MiniMax 之前的本机语音（浏览器 zh 男声），不走云端音色
+  if (line.isNarration) return { rate: 0.92, pitch: 0.9, voiceName: "男成熟", profile: null };
   const figure = matchFigure(line.speaker, charA, charB);
   const char = figure === "left" ? charA : figure === "right" ? charB : null;
-  if (!char) return { rate: 1.0, pitch: 0.9, voiceName: "男成熟" };
-  return getVoiceForChar(char);
+  if (!char) return { rate: 1.0, pitch: 0.9, voiceName: "男成熟", profile: null };
+  const base = getVoiceForChar(char);
+  return { ...base, profile: getVoiceProfile(char.title, char.identity, char.persona) };
 }
 
 async function playShadowTheater(script: string, playBtn: HTMLButtonElement, stopBtn: HTMLButtonElement) {
@@ -875,7 +958,7 @@ async function playShadowTheater(script: string, playBtn: HTMLButtonElement, sto
   const charA = lastTheater.characterA;
   const charB = lastTheater.characterB;
 
-  window.speechSynthesis.cancel();
+  stopSpeech();
   await new Promise(r => setTimeout(r, 120)); // 给浏览器清理队列留时间，避免卡顿
 
   for (let i = startIndex; i < lines.length; i++) {
@@ -892,28 +975,72 @@ async function playShadowTheater(script: string, playBtn: HTMLButtonElement, sto
         : `${line.speaker}：${line.text}`;
     }
 
-    // 高亮对应人物
+    // 高亮对应人物，并做走位编排：说话的人上前半步正身，另一位退后半步侧身听
     leftEl?.classList.remove("speaking");
     rightEl?.classList.remove("speaking");
     const figure = line.isNarration ? null : matchFigure(line.speaker, charA, charB);
-    if (figure === "left") leftEl?.classList.add("speaking");
-    if (figure === "right") rightEl?.classList.add("speaking");
+    const leftPup = shadowPuppets.left;
+    const rightPup = shadowPuppets.right;
+    if (figure === "left") {
+      leftPup?.takeStage?.();
+      rightPup?.yieldStage?.();
+      leftEl?.classList.add("speaking");
+    } else if (figure === "right") {
+      rightPup?.takeStage?.();
+      leftPup?.yieldStage?.();
+      rightEl?.classList.add("speaking");
+    } else {
+      // 旁白：两人都退到本位，侧身听
+      leftPup?.yieldStage?.();
+      rightPup?.yieldStage?.();
+    }
+    if (line.isNarration) {
+      leftPup?.narrate();
+      rightPup?.narrate();
+    } else if (figure === "left") {
+      leftPup?.speak(line.text);
+    } else if (figure === "right") {
+      rightPup?.speak(line.text);
+    }
 
-    // TTS 朗读
+    // 文物：台词念到它的时候才亮起、才转正；一句结束回落待机
+    shadowArtifactRig?.calm();
+    const mentionAt = lineMentionsArtifact(line.text) ? artifactMentionIndex(line.text) : -1;
+    let artifactLit = false;
+    const lightArtifact = () => {
+      if (artifactLit) return;
+      artifactLit = true;
+      shadowArtifactRig?.highlight(0.88);
+    };
+
+    // TTS 朗读：先合成拿到真实时长，再用时长对齐文物点亮与动作节奏
     const cleanText = preprocessTtsText(line.text);
     const voice = getVoiceForLine(line, charA, charB);
-    await new Promise<void>((resolve) => {
-      const utter = new SpeechSynthesisUtterance(cleanText);
-      utter.lang = "zh-CN";
-      utter.rate = voice.rate;
-      utter.pitch = voice.pitch;
-      utter.volume = 1.0;
-      const v = pickVoice(voice.voiceName);
-      if (v) utter.voice = v;
-      utter.onend = () => resolve();
-      utter.onerror = () => resolve();
-      window.speechSynthesis.speak(utter);
-    });
+    let prepared: PreparedSpeech | null = null;
+    if (voice.profile) {
+      try {
+        prepared = await prepareMiniMax(cleanText, voice.profile);
+      } catch (e) {
+        console.warn("[tts] 剧场云端音色失败，回退浏览器语音：", e);
+      }
+    }
+    const speechMs = prepared?.durationMs ?? estimateSpeechMs(cleanText, voice.rate);
+    let mentionTimer = 0;
+    if (mentionAt >= 0) {
+      const frac = line.text.length ? Math.min(0.95, mentionAt / line.text.length) : 0;
+      const delay = Math.max(0, speechMs * frac);
+      mentionTimer = window.setTimeout(lightArtifact, delay);
+      if (frac < 0.08) lightArtifact();
+    }
+    if (prepared) {
+      await prepared.play();
+    } else {
+      await playBrowserSpeech(cleanText, { rate: voice.rate, pitch: voice.pitch, voice: pickVoice(voice.voiceName) });
+    }
+    // 一句说完，动作回落到待机
+    if (mentionTimer) window.clearTimeout(mentionTimer);
+    shadowPuppets.left?.settle();
+    shadowPuppets.right?.settle();
 
     // 自然节奏：更符合真人说话节奏
     const textLen = line.text.length;
@@ -928,8 +1055,17 @@ async function playShadowTheater(script: string, playBtn: HTMLButtonElement, sto
   shadowPlaying = false;
   leftEl?.classList.remove("speaking");
   rightEl?.classList.remove("speaking");
+  shadowPuppets.left?.settle();
+  shadowPuppets.right?.settle();
   if (!shadowStoppedByUser && sub) {
     sub.textContent = "✅ 讲解完毕";
+    shadowPuppets.left?.farewell();
+    shadowPuppets.right?.farewell();
+    shadowArtifactRig?.calm();
+    window.setTimeout(() => {
+      shadowPuppets.left?.restPose?.();
+      shadowPuppets.right?.restPose?.();
+    }, 1600);
   }
   playBtn.disabled = false;
   stopBtn.disabled = true;

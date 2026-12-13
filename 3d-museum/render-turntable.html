@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <title>artifact-turntable</title>
+    <style>
+      html, body { margin: 0; padding: 0; width: 1024px; height: 1024px; overflow: hidden; background: transparent; }
+      #bg {
+        position: fixed; inset: 0;
+        background: radial-gradient(circle at 50% 36%, #a2a2a2 0%, #767676 46%, #3a3a3a 100%);
+      }
+      body.alpha #bg { display: none; }
+      canvas { position: relative; display: block; width: 1024px; height: 1024px; }
+    </style>
+  </head>
+  <body>
+    <div id="bg"></div>
+    <canvas id="c"></canvas>
+    <script type="module" src="/src/renderTurntable.ts"></script>
+  </body>
+</html>
