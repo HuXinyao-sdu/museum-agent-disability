@@ -786,6 +786,9 @@ def theater_system_prompt(char_a, char_b, topic, style="classic", focus=""):
             lines.append("可用史实：" + "；".join(anchors))
         if n.get("tone"):
             lines.append("口吻：" + n["tone"])
+        if n.get("address"):
+            lines.append("他人称他：" + "、".join(n["address"])
+                         + "（对方开口时这样叫他，一场里别总用同一个）")
         quotes = c.get("quotes") or []
         if quotes:
             lines.append("本人语句：" + "；".join(quotes))
@@ -808,6 +811,9 @@ def theater_system_prompt(char_a, char_b, topic, style="classic", focus=""):
     title_b = char_b.get("title", "乙")
     self_a = (notes.get(title_a) or {}).get("self") or "我"
     self_b = (notes.get(title_b) or {}).get("self") or "我"
+    # 称谓示例必须用这两位本人的真实叫法，否则模型会照抄别场人物的称呼
+    addr_a = ((notes.get(title_a) or {}).get("address") or [title_a])[0]
+    addr_b = ((notes.get(title_b) or {}).get("address") or [title_b])[0]
 
     # 按材质给出“不许说错”的硬约束，模型最容易在器物材质上说漏
     material_rule = ""
@@ -837,8 +843,10 @@ def theater_system_prompt(char_a, char_b, topic, style="classic", focus=""):
         "回答他、追问一句、或者反驳他，三选一；不许各说各话、另起新话题。\n"
         "3. 全篇至少三处提问，而且必须由对方当场回答；至少两处反驳或纠正"
         "（“不对”“未必”“你说反了”“这话我不认”）；“你”字至少出现四次，用来直接对着对方说。\n"
-        "4. 称谓：可以直呼对方的名号（叫对方“辛幼安”“稼轩”“易安”），但自己的姓名只能由对方叫出，"
-        "不许自称姓名。\n"
+        f"4. 称谓：开口先叫对方一声，称呼放句首（{title_a}说“{addr_b}，你这句说轻了”，"
+        f"{title_b}说“{addr_a}，这话我不认”）。"
+        "全篇四五句以称谓开头即可，不必每句都叫，同一称呼最多用两次；只许从对方档案「他人称他」里挑，"
+        "不许叫错朝代、不许用“先生们”“大家好”这类现代称呼，自己的姓名也不许自称。\n"
         f"5. 自称固定：{title_a}说「{self_a}」，{title_b}说「{self_b}」，全文不许换。\n"
         "6. 不许复述对方整句再加问号（“黄州？”“前后《赤壁赋》？”都不行）。"
         "追问要提新问题。相邻两句不用同一个字开头（我、朕、吾、余）。\n"
@@ -863,10 +871,10 @@ def theater_system_prompt(char_a, char_b, topic, style="classic", focus=""):
         "辛弃疾的事只能辛弃疾说。\n"
         "16. 开场旁白只写画面（灯影、展台、器物），收尾旁白只写余味；旁白共两句，不许议论。\n"
         f"17. 务必写满十句对白，不足十句视为未完成。{register_rule}\n\n"
-        "合格示范（题材不同，只学写法，注意一来一往）：\n"
+        "合格示范（题材不同，只学写法，注意一来一往、叫着对方说话）：\n"
         "旁白：灯影落在展台，一只三足鼎的腹部泛着暗绿。\n"
         f"{title_a}：你看这鼎腹的兽面纹，线条是用泥范一块块拼出来的。\n"
-        f"{title_b}：不对，兽面纹是整范翻出来的，拼的是鼎足和鼎身，你把这层看岔了。\n"
+        f"{title_b}：{title_a}，不对，兽面纹是整范翻出来的，拼的是鼎足和鼎身，你把这层看岔了。\n"
         f"{title_a}：那你倒说说，鼎足内侧那几道细线，是做什么用的？\n"
         f"{title_b}：那是合范时留的定位记，铸完就磨平了，没磨净的才留到今天。\n"
         f"{title_a}：可见当年赶工，也有没做完的活。{title_b}，你见过这样的残件么？\n\n"
@@ -903,7 +911,29 @@ SCRIPT_SOFT = [
     ("你可知", "你说"), ("你可知晓", "你说"), ("你可知道", "你说"),
     ("堪称一绝", ""), ("可见其用心良苦", ""), ("用心良苦", ""),
     ("命运", "世事"), ("人生", "日子"),
+    ("见证了", "经过了"), ("见证", "经过"), ("历史见证", "旧事"),
+    ("历史的真相", "旧事"), ("岁月的尘埃", ""), ("岁月的风尘", ""),
 ]
+
+
+def strip_wrong_address(text, allowed):
+    """句首叫错人（把别场人物的称呼照抄过来）就把这个称呼拿掉"""
+    notes = load_persona_notes()
+    terms = {a for v in notes.values() if isinstance(v, dict) for a in (v.get("address") or [])}
+    for t in sorted(terms - set(allowed or []), key=len, reverse=True):
+        if text.startswith(t) and len(text) > len(t) and text[len(t)] in "，,、！!： ":
+            return text[len(t):].lstrip(" ，,、！!")
+    return text
+
+
+def trim_tail_address(text):
+    """句尾多出一个孤零零的称呼（“……更为含蓄。子瞻。”）就删掉那一节"""
+    notes = load_persona_notes()
+    terms = {a for v in notes.values() if isinstance(v, dict) for a in (v.get("address") or [])}
+    m = re.search(r"[。！？]([^。！？]{1,5})[。！？]\s*$", text)
+    if m and m.group(1) in terms:
+        return text[:m.start()] + text[-1]
+    return text
 
 
 def _clean_line(text, self_word):
@@ -934,6 +964,10 @@ def _clean_line(text, self_word):
     t = re.sub(r"\d{2,4}\s*(?:度|℃|摄氏度)(?:左右)?", "窑温", t)
     # 句尾甩出去没人接的“你说犀尊背部的合范痕迹？”这类半截追问，收成陈述
     t = re.sub(r"[，,]?你说[^，。！？]{0,14}？$", "。", t)
+    # 重复标点（“仿制。。”）
+    t = re.sub(r"([。！？])[。！？]+", r"\1", t)
+    # “……自然氧化，是这尊。”这类拿代词收尾的残句，砍掉尾节
+    t = re.sub(r"[，,](?:就)?(?:是|乃)(?:这|那)[\u4e00-\u9fa5]{0,4}[。]$", "。", t)
     t = t.strip(" ，,")
     if re.search(r"(时|后|的|而|与|在|有|是|为|对|从|把|将|和)[。！？]?$", t) and len(t) <= 46:
         return ""
@@ -978,6 +1012,9 @@ def sanitize_script(script, char_a, char_b, max_lines=10):
             narrations.append(text)
         elif name_core in self_map:
             cleaned = _clean_line(text, self_map[name_core])
+            other = titles[1] if name_core == titles[0] else titles[0]
+            cleaned = strip_wrong_address(cleaned, (notes.get(other) or {}).get("address") or [])
+            cleaned = trim_tail_address(cleaned)
             if cleaned and len(cleaned) >= 4:
                 dialogues.append((name_core, cleaned))
     if len(dialogues) > max_lines:
@@ -1005,6 +1042,21 @@ def sanitize_script(script, char_a, char_b, max_lines=10):
                 strict.append((name, text))
                 expected, other = other, expected
         dialogues = strict
+    # 称谓别每句都挂：超过五句就把后面的称呼摘掉，留出自然的节奏
+    if dialogues:
+        kept_addr = 0
+        thinned = []
+        for name, text in dialogues:
+            other = titles[1] if name == titles[0] else titles[0]
+            allows = sorted((notes.get(other) or {}).get("address") or [], key=len, reverse=True)
+            hit = next((a for a in allows
+                        if text.startswith(a) and len(text) > len(a) + 8 and text[len(a)] in "，,、"), "")
+            if hit:
+                kept_addr += 1
+                if kept_addr > 5:
+                    text = text[len(hit):].lstrip(" ，,、")
+            thinned.append((name, text))
+        dialogues = thinned
     open_line = _clean_line(narrations[0], "我") if narrations else "灯影落下，案上的旧物静静躺着。"
     close_line = _clean_line(narrations[-1], "我") if len(narrations) > 1 else "灯影渐暗，展台上一片安静。"
     open_line = open_line.replace("《", "").replace("》", "")
@@ -1037,7 +1089,17 @@ ARTIFACT_DETAIL_WORDS = ("纹", "铭", "釉", "锈", "铜绿", "足", "腹", "�
                          "字口", "铸", "范", "胎", "彩", "刻", "錾", "缝", "底")
 
 
-def script_issues(script, focus=""):
+def address_terms(titles):
+    """两位人物的称谓池：别人当面怎么叫他们"""
+    notes = load_persona_notes()
+    out = set()
+    for t in titles or []:
+        for a in (notes.get(t) or {}).get("address") or []:
+            out.add(a)
+    return sorted(out, key=len, reverse=True)
+
+
+def script_issues(script, focus="", titles=None):
     """列出剧本的硬伤，用于判断要不要重写一稿"""
     issues = []
     lines = [l.strip() for l in (script or "").splitlines()
@@ -1069,6 +1131,19 @@ def script_issues(script, focus=""):
     retort = ("不对", "未必", "说反", "不认", "错了", "并非", "岂能", "不然", "怎么", "凭什么")
     if sum(1 for b in bodies if any(w in b for w in retort)) < 2:
         issues.append("没有反驳或纠正，两人像在轮流独白")
+    if titles:
+        terms = address_terms(titles)
+        opened, used = 0, {}
+        for b in bodies:
+            for t in terms:
+                if b.startswith(t) and (len(b) == len(t) or b[len(t)] in "，,、！!： "):
+                    opened += 1
+                    used[t] = used.get(t, 0) + 1
+                    break
+        if opened < 3:
+            issues.append(f"只有 {opened} 句以对方称谓开口（如“幼安，”“苏公，”），缺少当面称呼")
+        elif used and max(used.values()) >= 3:
+            issues.append("同一个称谓反复叫，称呼太单调")
     body_all = "".join(bodies)
     if not any(w in body_all for w in ARTIFACT_DETAIL_WORDS):
         issues.append("没有写到器物的具体部位或工艺")
@@ -1142,8 +1217,14 @@ def generate_theater(char_a_id, char_b_id, topic, style="classic", model=None):
     fm = re.search(r"《([^》]+)》", topic or "")
     focus = fm.group(1).strip() if fm else ""
     system = theater_system_prompt(char_a, char_b, topic, style, focus)
+    _notes = load_persona_notes()
+    addr_a = ((_notes.get(char_a.get("title", "")) or {}).get("address") or [char_a["title"]])[0]
+    addr_b = ((_notes.get(char_b.get("title", "")) or {}).get("address") or [char_b["title"]])[0]
     user_line = f"请围绕「{topic}」创作 {char_a['title']} 与 {char_b['title']} 的穿越对话小剧场。"
     user_line += "两人要当场互相接话：有追问、有反驳、有回答，不要各自陈述。"
+    user_line += ("至少四句要先叫对方一声再说话，用对方档案里的称谓"
+                  f"（{char_a['title']}叫“{addr_b}”，{char_b['title']}叫“{addr_a}”），"
+                  "同一称呼不要用超过两次。")
     if focus:
         user_line += f"两人只能围绕《{focus}》说话，不许换成别的器物。"
     messages = [
@@ -1172,8 +1253,9 @@ def generate_theater(char_a_id, char_b_id, topic, style="classic", model=None):
         if not script:
             raise RuntimeError(f"小剧场生成失败：{last_err}")
         script = sanitize_script(script, char_a, char_b)
-        # 有硬伤（少句、句式雷同、材质说错、没写器物细节）就重写，最多重写两稿，取更好的
-        issues = script_issues(script, focus)
+        # 有硬伤（少句、句式雷同、材质说错、没写器物细节、不叫对方）就重写，最多重写两稿，取更好的
+        pair_titles = [char_a.get("title", ""), char_b.get("title", "")]
+        issues = script_issues(script, focus, pair_titles)
         title_a, title_b = char_a.get("title", "甲"), char_b.get("title", "乙")
         for _ in range(2):
             if not issues:
@@ -1191,12 +1273,14 @@ def generate_theater(char_a_id, char_b_id, topic, style="classic", model=None):
                         "不要先复述对方的话再加问号；至少四句写到器物的具体部位或工艺；"
                         "每一句都要接住上一句，要有追问、有反驳，不许两人各说各话；"
                         "“你”字至少四次；问句至少三处；"
+                        f"至少四句以对方的称谓开口（{title_a}叫“{addr_b}”，{title_b}叫“{addr_a}”），"
+                        "同一称呼不超过两次；"
                         "不许把器物和自己的政绩硬扯在一起。"
                     ),
                 }]
                 again = sanitize_script(
                     _llm_chat(retry, temperature=0.65, model=used_model), char_a, char_b)
-                again_issues = script_issues(again, focus)
+                again_issues = script_issues(again, focus, pair_titles)
                 if (count_dialogue(again), -len(again_issues)) > (count_dialogue(script), -len(issues)):
                     script, issues = again, again_issues
                 else:
@@ -1210,7 +1294,7 @@ def generate_theater(char_a_id, char_b_id, topic, style="classic", model=None):
             try:
                 upgraded = sanitize_script(
                     _llm_chat(messages, temperature=0.5, model=esc), char_a, char_b)
-                up_issues = script_issues(upgraded, focus)
+                up_issues = script_issues(upgraded, focus, pair_titles)
                 if (count_dialogue(upgraded), -len(up_issues)) > (count_dialogue(script), -len(issues)):
                     script = upgraded
             except Exception:  # noqa: BLE001
@@ -1223,11 +1307,13 @@ def generate_theater(char_a_id, char_b_id, topic, style="classic", model=None):
         qb = (b.get("quotes") or [b.get("content", "")[:40]])[0]
         anchors_a = (notes.get(a.get("title", "")) or {}).get("anchors") or []
         anchors_b = (notes.get(b.get("title", "")) or {}).get("anchors") or []
+        addr_a = ((notes.get(a.get("title", "")) or {}).get("address") or [a["title"]])[0]
+        addr_b = ((notes.get(b.get("title", "")) or {}).get("address") or [b["title"]])[0]
         script = (
             f"旁白：灯影落下，{a['title']}与{b['title']}隔着一件旧物相对而立。\n\n"
             f"{a['title']}：{qa}\n\n"
-            f"{b['title']}：{qb}\n\n"
-            f"{a['title']}：{(anchors_a[0] if anchors_a else a['content'][:40])}。今人看它，看的是我们那时的日子。\n\n"
+            f"{b['title']}：{addr_a}，{qb}\n\n"
+            f"{a['title']}：{addr_b}，{(anchors_a[0] if anchors_a else a['content'][:40])}。今人看它，看的是我们那时的日子。\n\n"
             f"{b['title']}：{(anchors_b[0] if anchors_b else b['content'][:40])}。器物留下来了，人却都散了。\n\n"
             f"旁白：灯影渐收，两段相距千年的沉默落在同一方展台上。"
         )
