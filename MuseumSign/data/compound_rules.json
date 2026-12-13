@@ -1,0 +1,976 @@
+{
+  "schema_version": "2.0",
+  "description": "新资料专用二级组合词候选拆分规则。专名和语序均须人工审核。",
+  "rules": [
+    {
+      "rule_id": "NEWCMP001",
+      "term": "青铜兽面纹觥",
+      "aliases": [],
+      "policy": "always",
+      "parts": [
+        "青铜器",
+        "兽面纹",
+        "觥"
+      ],
+      "source_ordinals": [
+        1
+      ],
+      "review_status": "待审核",
+      "note": "候选语义拆分；须由熟悉中国手语的人员确认动作和语序。"
+    },
+    {
+      "rule_id": "NEWCMP002",
+      "term": "三千多年前",
+      "aliases": [],
+      "policy": "always",
+      "parts": [
+        "三",
+        "千",
+        "多",
+        "年",
+        "前"
+      ],
+      "source_ordinals": [
+        1
+      ],
+      "review_status": "待审核",
+      "note": "候选语义拆分；须由熟悉中国手语的人员确认动作和语序。"
+    },
+    {
+      "rule_id": "NEWCMP003",
+      "term": "青铜象尊",
+      "aliases": [],
+      "policy": "always",
+      "parts": [
+        "青铜器",
+        "大象",
+        "尊"
+      ],
+      "source_ordinals": [
+        2
+      ],
+      "review_status": "待审核",
+      "note": "候选语义拆分；须由熟悉中国手语的人员确认动作和语序。"
+    },
+    {
+      "rule_id": "NEWCMP004",
+      "term": "青铜方彝",
+      "aliases": [],
+      "policy": "always",
+      "parts": [
+        "青铜器",
+        "方形",
+        "彝"
+      ],
+      "source_ordinals": [
+        3
+      ],
+      "review_status": "待审核",
+      "note": "候选语义拆分；须由熟悉中国手语的人员确认动作和语序。"
+    },
+    {
+      "rule_id": "NEWCMP005",
+      "term": "镶嵌博山炉",
+      "aliases": [],
+      "policy": "always",
+      "parts": [
+        "镶嵌",
+        "博山炉"
+      ],
+      "source_ordinals": [
+        4
+      ],
+      "review_status": "待审核",
+      "note": "候选语义拆分；须由熟悉中国手语的人员确认动作和语序。"
+    },
+    {
+      "rule_id": "NEWCMP006",
+      "term": "熏香炉",
+      "aliases": [],
+      "policy": "always",
+      "parts": [
+        "香炉",
+        "熏香"
+      ],
+      "source_ordinals": [
+        4,
+        23
+      ],
+      "review_status": "待审核",
+      "note": "候选语义拆分；须由熟悉中国手语的人员确认动作和语序。"
+    },
+    {
+      "rule_id": "NEWCMP007",
+      "term": "青铜鸮尊",
+      "aliases": [],
+      "policy": "always",
+      "parts": [
+        "青铜器",
+        "猫头鹰",
+        "尊"
+      ],
+      "source_ordinals": [
+        5
+      ],
+      "review_status": "待审核",
+      "note": "候选语义拆分；须由熟悉中国手语的人员确认动作和语序。"
+    },
+    {
+      "rule_id": "NEWCMP008",
+      "term": "三千年前",
+      "aliases": [],
+      "policy": "always",
+      "parts": [
+        "三",
+        "千",
+        "年",
+        "前"
+      ],
+      "source_ordinals": [
+        5
+      ],
+      "review_status": "待审核",
+      "note": "候选语义拆分；须由熟悉中国手语的人员确认动作和语序。"
+    },
+    {
+      "rule_id": "NEWCMP009",
+      "term": "青铜翼龙",
+      "aliases": [],
+      "policy": "always",
+      "parts": [
+        "青铜器",
+        "翅膀",
+        "龙"
+      ],
+      "source_ordinals": [
+        6
+      ],
+      "review_status": "待审核",
+      "note": "候选语义拆分；须由熟悉中国手语的人员确认动作和语序。"
+    },
+    {
+      "rule_id": "NEWCMP010",
+      "term": "三星堆青铜面具",
+      "aliases": [],
+      "policy": "always",
+      "parts": [
+        "三星堆",
+        "青铜器",
+        "面具"
+      ],
+      "source_ordinals": [
+        7
+      ],
+      "review_status": "待审核",
+      "note": "候选语义拆分；须由熟悉中国手语的人员确认动作和语序。"
+    },
+    {
+      "rule_id": "NEWCMP011",
+      "term": "商代青铜觚",
+      "aliases": [],
+      "policy": "always",
+      "parts": [
+        "商代",
+        "青铜器",
+        "觚"
+      ],
+      "source_ordinals": [
+        8
+      ],
+      "review_status": "待审核",
+      "note": "候选语义拆分；须由熟悉中国手语的人员确认动作和语序。"
+    },
+    {
+      "rule_id": "NEWCMP012",
+      "term": "商代象形铜觥",
+      "aliases": [],
+      "policy": "always",
+      "parts": [
+        "商代",
+        "大象",
+        "青铜器",
+        "觥"
+      ],
+      "source_ordinals": [
+        9
+      ],
+      "review_status": "待审核",
+      "note": "候选语义拆分；须由熟悉中国手语的人员确认动作和语序。"
+    },
+    {
+      "rule_id": "NEWCMP013",
+      "term": "宇宙佛",
+      "aliases": [],
+      "policy": "always",
+      "parts": [
+        "宇宙",
+        "佛"
+      ],
+      "source_ordinals": [
+        10
+      ],
+      "review_status": "待审核",
+      "note": "候选语义拆分；须由熟悉中国手语的人员确认动作和语序。"
+    },
+    {
+      "rule_id": "NEWCMP014",
+      "term": "一千五百年前",
+      "aliases": [],
+      "policy": "always",
+      "parts": [
+        "一",
+        "千",
+        "五",
+        "百",
+        "年",
+        "前"
+      ],
+      "source_ordinals": [
+        10
+      ],
+      "review_status": "待审核",
+      "note": "候选语义拆分；须由熟悉中国手语的人员确认动作和语序。"
+    },
+    {
+      "rule_id": "NEWCMP015",
+      "term": "响堂山石窟·诸佛聚会浮雕",
+      "aliases": [],
+      "policy": "always",
+      "parts": [
+        "响堂山石窟",
+        "佛像",
+        "聚会",
+        "浮雕"
+      ],
+      "source_ordinals": [
+        11
+      ],
+      "review_status": "待审核",
+      "note": "候选语义拆分；须由熟悉中国手语的人员确认动作和语序。"
+    },
+    {
+      "rule_id": "NEWCMP016",
+      "term": "响堂山石窟·西方净土浮雕",
+      "aliases": [],
+      "policy": "always",
+      "parts": [
+        "响堂山石窟",
+        "西方净土",
+        "浮雕"
+      ],
+      "source_ordinals": [
+        12
+      ],
+      "review_status": "待审核",
+      "note": "候选语义拆分；须由熟悉中国手语的人员确认动作和语序。"
+    },
+    {
+      "rule_id": "NEWCMP017",
+      "term": "跪姿带翼神兽",
+      "aliases": [],
+      "policy": "always",
+      "parts": [
+        "跪",
+        "翅膀",
+        "神兽"
+      ],
+      "source_ordinals": [
+        13
+      ],
+      "review_status": "待审核",
+      "note": "候选语义拆分；须由熟悉中国手语的人员确认动作和语序。"
+    },
+    {
+      "rule_id": "NEWCMP018",
+      "term": "水月观音像",
+      "aliases": [],
+      "policy": "always",
+      "parts": [
+        "水月观音",
+        "雕像"
+      ],
+      "source_ordinals": [
+        14
+      ],
+      "review_status": "待审核",
+      "note": "候选语义拆分；须由熟悉中国手语的人员确认动作和语序。"
+    },
+    {
+      "rule_id": "NEWCMP019",
+      "term": "观音像",
+      "aliases": [],
+      "policy": "always",
+      "parts": [
+        "观音",
+        "雕像"
+      ],
+      "source_ordinals": [
+        14
+      ],
+      "review_status": "待审核",
+      "note": "候选语义拆分；须由熟悉中国手语的人员确认动作和语序。"
+    },
+    {
+      "rule_id": "NEWCMP020",
+      "term": "鎏金不空成就佛",
+      "aliases": [],
+      "policy": "always",
+      "parts": [
+        "鎏金",
+        "不空成就佛"
+      ],
+      "source_ordinals": [
+        15
+      ],
+      "review_status": "待审核",
+      "note": "候选语义拆分；须由熟悉中国手语的人员确认动作和语序。"
+    },
+    {
+      "rule_id": "NEWCMP021",
+      "term": "清康熙青花瓷瓶",
+      "aliases": [],
+      "policy": "always",
+      "parts": [
+        "清代",
+        "康熙",
+        "青花瓷",
+        "瓶"
+      ],
+      "source_ordinals": [
+        16
+      ],
+      "review_status": "待审核",
+      "note": "候选语义拆分；须由熟悉中国手语的人员确认动作和语序。"
+    },
+    {
+      "rule_id": "NEWCMP022",
+      "term": "青花瓷",
+      "aliases": [],
+      "policy": "if_missing",
+      "parts": [
+        "瓷器",
+        "蓝色",
+        "花纹"
+      ],
+      "source_ordinals": [
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22
+      ],
+      "review_status": "待审核",
+      "note": "候选语义拆分；须由熟悉中国手语的人员确认动作和语序。"
+    },
+    {
+      "rule_id": "NEWCMP023",
+      "term": "白瓷",
+      "aliases": [],
+      "policy": "always",
+      "parts": [
+        "白色",
+        "瓷器"
+      ],
+      "source_ordinals": [
+        16
+      ],
+      "review_status": "待审核",
+      "note": "候选语义拆分；须由熟悉中国手语的人员确认动作和语序。"
+    },
+    {
+      "rule_id": "NEWCMP024",
+      "term": "清康熙青花花觚",
+      "aliases": [],
+      "policy": "always",
+      "parts": [
+        "清代",
+        "康熙",
+        "青花瓷",
+        "花觚"
+      ],
+      "source_ordinals": [
+        17
+      ],
+      "review_status": "待审核",
+      "note": "候选语义拆分；须由熟悉中国手语的人员确认动作和语序。"
+    },
+    {
+      "rule_id": "NEWCMP025",
+      "term": "清代景德镇青花瓷香炉",
+      "aliases": [],
+      "policy": "always",
+      "parts": [
+        "清代",
+        "景德镇",
+        "青花瓷",
+        "香炉"
+      ],
+      "source_ordinals": [
+        18
+      ],
+      "review_status": "待审核",
+      "note": "候选语义拆分；须由熟悉中国手语的人员确认动作和语序。"
+    },
+    {
+      "rule_id": "NEWCMP026",
+      "term": "清代青花龙纹盘",
+      "aliases": [],
+      "policy": "always",
+      "parts": [
+        "清代",
+        "青花瓷",
+        "龙",
+        "花纹",
+        "盘"
+      ],
+      "source_ordinals": [
+        19
+      ],
+      "review_status": "待审核",
+      "note": "候选语义拆分；须由熟悉中国手语的人员确认动作和语序。"
+    },
+    {
+      "rule_id": "NEWCMP027",
+      "term": "瓷盘",
+      "aliases": [],
+      "policy": "always",
+      "parts": [
+        "瓷器",
+        "盘"
+      ],
+      "source_ordinals": [
+        19
+      ],
+      "review_status": "待审核",
+      "note": "候选语义拆分；须由熟悉中国手语的人员确认动作和语序。"
+    },
+    {
+      "rule_id": "NEWCMP028",
+      "term": "青花狮钮盖罐",
+      "aliases": [],
+      "policy": "always",
+      "parts": [
+        "青花瓷",
+        "狮子",
+        "盖",
+        "罐"
+      ],
+      "source_ordinals": [
+        20
+      ],
+      "review_status": "待审核",
+      "note": "候选语义拆分；须由熟悉中国手语的人员确认动作和语序。"
+    },
+    {
+      "rule_id": "NEWCMP029",
+      "term": "瓷罐",
+      "aliases": [],
+      "policy": "always",
+      "parts": [
+        "瓷器",
+        "罐"
+      ],
+      "source_ordinals": [
+        20
+      ],
+      "review_status": "待审核",
+      "note": "候选语义拆分；须由熟悉中国手语的人员确认动作和语序。"
+    },
+    {
+      "rule_id": "NEWCMP030",
+      "term": "清代青花花鸟觚",
+      "aliases": [],
+      "policy": "always",
+      "parts": [
+        "清代",
+        "青花瓷",
+        "花",
+        "小鸟",
+        "觚"
+      ],
+      "source_ordinals": [
+        21
+      ],
+      "review_status": "待审核",
+      "note": "候选语义拆分；须由熟悉中国手语的人员确认动作和语序。"
+    },
+    {
+      "rule_id": "NEWCMP031",
+      "term": "青花龙纹瓶",
+      "aliases": [],
+      "policy": "always",
+      "parts": [
+        "青花瓷",
+        "龙",
+        "花纹",
+        "瓶"
+      ],
+      "source_ordinals": [
+        22
+      ],
+      "review_status": "待审核",
+      "note": "候选语义拆分；须由熟悉中国手语的人员确认动作和语序。"
+    },
+    {
+      "rule_id": "NEWCMP032",
+      "term": "镂空盖鼎式熏炉",
+      "aliases": [],
+      "policy": "always",
+      "parts": [
+        "镂空",
+        "盖",
+        "鼎",
+        "香炉"
+      ],
+      "source_ordinals": [
+        23
+      ],
+      "review_status": "待审核",
+      "note": "候选语义拆分；须由熟悉中国手语的人员确认动作和语序。"
+    },
+    {
+      "rule_id": "NEWCMP033",
+      "term": "纳芙蒂蒂胸像",
+      "aliases": [],
+      "policy": "always",
+      "parts": [
+        "纳芙蒂蒂",
+        "胸像"
+      ],
+      "source_ordinals": [
+        24
+      ],
+      "review_status": "待审核",
+      "note": "候选语义拆分；须由熟悉中国手语的人员确认动作和语序。"
+    },
+    {
+      "rule_id": "NEWCMP034",
+      "term": "威尼斯狂欢面具",
+      "aliases": [],
+      "policy": "always",
+      "parts": [
+        "威尼斯",
+        "狂欢节",
+        "面具"
+      ],
+      "source_ordinals": [
+        25
+      ],
+      "review_status": "待审核",
+      "note": "候选语义拆分；须由熟悉中国手语的人员确认动作和语序。"
+    },
+    {
+      "rule_id": "NEWCMP035",
+      "term": "航海精密计时器",
+      "aliases": [],
+      "policy": "always",
+      "parts": [
+        "航海",
+        "精密",
+        "计时器"
+      ],
+      "source_ordinals": [
+        26
+      ],
+      "review_status": "待审核",
+      "note": "候选语义拆分；须由熟悉中国手语的人员确认动作和语序。"
+    },
+    {
+      "rule_id": "NEWCMP036",
+      "term": "阿波罗11号宇航服",
+      "aliases": [],
+      "policy": "always",
+      "parts": [
+        "阿波罗11号",
+        "宇航服"
+      ],
+      "source_ordinals": [
+        27
+      ],
+      "review_status": "待审核",
+      "note": "候选语义拆分；须由熟悉中国手语的人员确认动作和语序。"
+    },
+    {
+      "rule_id": "NEWCMP037",
+      "term": "第一次",
+      "aliases": [],
+      "policy": "always",
+      "parts": [
+        "一",
+        "次"
+      ],
+      "source_ordinals": [
+        27
+      ],
+      "review_status": "待审核",
+      "note": "候选语义拆分；须由熟悉中国手语的人员确认动作和语序。"
+    },
+    {
+      "rule_id": "NEWCMP038",
+      "term": "历史海军水雷",
+      "aliases": [],
+      "policy": "always",
+      "parts": [
+        "历史",
+        "海军",
+        "水雷"
+      ],
+      "source_ordinals": [
+        28
+      ],
+      "review_status": "待审核",
+      "note": "候选语义拆分；须由熟悉中国手语的人员确认动作和语序。"
+    },
+    {
+      "rule_id": "NEWCMP039",
+      "term": "楔形文字泥板",
+      "aliases": [],
+      "policy": "always",
+      "parts": [
+        "楔形文字",
+        "泥板"
+      ],
+      "source_ordinals": [
+        29
+      ],
+      "review_status": "待审核",
+      "note": "候选语义拆分；须由熟悉中国手语的人员确认动作和语序。"
+    },
+    {
+      "rule_id": "NEWCMP040",
+      "term": "五千年前",
+      "aliases": [],
+      "policy": "always",
+      "parts": [
+        "五",
+        "千",
+        "年",
+        "前"
+      ],
+      "source_ordinals": [
+        29
+      ],
+      "review_status": "待审核",
+      "note": "候选语义拆分；须由熟悉中国手语的人员确认动作和语序。"
+    },
+    {
+      "rule_id": "NEWCMP041",
+      "term": "《希腊奴隶》雕塑",
+      "aliases": [],
+      "policy": "always",
+      "parts": [
+        "希腊奴隶（作品名）",
+        "雕塑"
+      ],
+      "source_ordinals": [
+        30
+      ],
+      "review_status": "待审核",
+      "note": "候选语义拆分；须由熟悉中国手语的人员确认动作和语序。"
+    },
+    {
+      "rule_id": "NEWCMP042",
+      "term": "马尔科角猫神像",
+      "aliases": [],
+      "policy": "always",
+      "parts": [
+        "马尔科角",
+        "猫神",
+        "雕像"
+      ],
+      "source_ordinals": [
+        31
+      ],
+      "review_status": "待审核",
+      "note": "候选语义拆分；须由熟悉中国手语的人员确认动作和语序。"
+    },
+    {
+      "rule_id": "NEWCMP043",
+      "term": "生命之树",
+      "aliases": [],
+      "policy": "always",
+      "parts": [
+        "生命",
+        "树"
+      ],
+      "source_ordinals": [
+        32
+      ],
+      "review_status": "待审核",
+      "note": "候选语义拆分；须由熟悉中国手语的人员确认动作和语序。"
+    },
+    {
+      "rule_id": "NEWCMP044",
+      "term": "朱诺卡努狂欢头饰",
+      "aliases": [],
+      "policy": "always",
+      "parts": [
+        "朱诺卡努",
+        "狂欢节",
+        "头饰"
+      ],
+      "source_ordinals": [
+        33
+      ],
+      "review_status": "待审核",
+      "note": "候选语义拆分；须由熟悉中国手语的人员确认动作和语序。"
+    },
+    {
+      "rule_id": "NEWCMP045",
+      "term": "三角龙骨架",
+      "aliases": [],
+      "policy": "always",
+      "parts": [
+        "三角龙",
+        "骨架"
+      ],
+      "source_ordinals": [
+        34
+      ],
+      "review_status": "待审核",
+      "note": "候选语义拆分；须由熟悉中国手语的人员确认动作和语序。"
+    },
+    {
+      "rule_id": "NEWCMP046",
+      "term": "猛犸象骨架",
+      "aliases": [],
+      "policy": "always",
+      "parts": [
+        "猛犸象",
+        "骨架"
+      ],
+      "source_ordinals": [
+        35
+      ],
+      "review_status": "待审核",
+      "note": "候选语义拆分；须由熟悉中国手语的人员确认动作和语序。"
+    },
+    {
+      "rule_id": "NEWCMP047",
+      "term": "史前鲸化石",
+      "aliases": [],
+      "policy": "always",
+      "parts": [
+        "史前",
+        "鲸鱼",
+        "化石"
+      ],
+      "source_ordinals": [
+        36
+      ],
+      "review_status": "待审核",
+      "note": "候选语义拆分；须由熟悉中国手语的人员确认动作和语序。"
+    },
+    {
+      "rule_id": "NEWCMP048",
+      "term": "七百万年前",
+      "aliases": [],
+      "policy": "always",
+      "parts": [
+        "七",
+        "百万",
+        "年",
+        "前"
+      ],
+      "source_ordinals": [
+        36
+      ],
+      "review_status": "待审核",
+      "note": "候选语义拆分；须由熟悉中国手语的人员确认动作和语序。"
+    },
+    {
+      "rule_id": "NEWCMP049",
+      "term": "泥盆纪三叶虫",
+      "aliases": [],
+      "policy": "always",
+      "parts": [
+        "泥盆纪",
+        "三叶虫"
+      ],
+      "source_ordinals": [
+        37
+      ],
+      "review_status": "待审核",
+      "note": "候选语义拆分；须由熟悉中国手语的人员确认动作和语序。"
+    },
+    {
+      "rule_id": "NEWCMP050",
+      "term": "四亿年前",
+      "aliases": [],
+      "policy": "always",
+      "parts": [
+        "四",
+        "亿",
+        "年",
+        "前"
+      ],
+      "source_ordinals": [
+        37
+      ],
+      "review_status": "待审核",
+      "note": "候选语义拆分；须由熟悉中国手语的人员确认动作和语序。"
+    },
+    {
+      "rule_id": "NEWCMP051",
+      "term": "三节",
+      "aliases": [],
+      "policy": "always",
+      "parts": [
+        "三",
+        "节"
+      ],
+      "source_ordinals": [
+        37
+      ],
+      "review_status": "待审核",
+      "note": "候选语义拆分；须由熟悉中国手语的人员确认动作和语序。"
+    },
+    {
+      "rule_id": "NEWCMP052",
+      "term": "琥珀中的远古蚊",
+      "aliases": [],
+      "policy": "always",
+      "parts": [
+        "琥珀",
+        "远古",
+        "蚊子"
+      ],
+      "source_ordinals": [
+        38
+      ],
+      "review_status": "待审核",
+      "note": "候选语义拆分；须由熟悉中国手语的人员确认动作和语序。"
+    },
+    {
+      "rule_id": "NEWCMP053",
+      "term": "几千万年前",
+      "aliases": [],
+      "policy": "always",
+      "parts": [
+        "几",
+        "千万",
+        "年",
+        "前"
+      ],
+      "source_ordinals": [
+        38
+      ],
+      "review_status": "待审核",
+      "note": "候选语义拆分；须由熟悉中国手语的人员确认动作和语序。"
+    },
+    {
+      "rule_id": "NEWCMP054",
+      "term": "旧石器象牙猛犸象雕",
+      "aliases": [],
+      "policy": "always",
+      "parts": [
+        "旧石器时代",
+        "象牙",
+        "猛犸象",
+        "雕刻"
+      ],
+      "source_ordinals": [
+        39
+      ],
+      "review_status": "待审核",
+      "note": "候选语义拆分；须由熟悉中国手语的人员确认动作和语序。"
+    },
+    {
+      "rule_id": "NEWCMP055",
+      "term": "两万六千年前",
+      "aliases": [],
+      "policy": "always",
+      "parts": [
+        "二",
+        "万",
+        "六",
+        "千",
+        "年",
+        "前"
+      ],
+      "source_ordinals": [
+        39
+      ],
+      "review_status": "待审核",
+      "note": "候选语义拆分；须由熟悉中国手语的人员确认动作和语序。"
+    },
+    {
+      "rule_id": "NEWCMP056",
+      "term": "朱诺尼亚海螺",
+      "aliases": [],
+      "policy": "always",
+      "parts": [
+        "朱诺尼亚",
+        "海螺"
+      ],
+      "source_ordinals": [
+        40
+      ],
+      "review_status": "待审核",
+      "note": "候选语义拆分；须由熟悉中国手语的人员确认动作和语序。"
+    },
+    {
+      "rule_id": "NEWCMP057",
+      "term": "鹿角珊瑚",
+      "aliases": [],
+      "policy": "always",
+      "parts": [
+        "鹿角",
+        "珊瑚"
+      ],
+      "source_ordinals": [
+        42
+      ],
+      "review_status": "待审核",
+      "note": "候选语义拆分；须由熟悉中国手语的人员确认动作和语序。"
+    },
+    {
+      "rule_id": "NEWCMP058",
+      "term": "蓝万代兰",
+      "aliases": [],
+      "policy": "always",
+      "parts": [
+        "蓝色",
+        "万代兰"
+      ],
+      "source_ordinals": [
+        44
+      ],
+      "review_status": "待审核",
+      "note": "候选语义拆分；须由熟悉中国手语的人员确认动作和语序。"
+    },
+    {
+      "rule_id": "NEWCMP059",
+      "term": "月亮兰",
+      "aliases": [],
+      "policy": "always",
+      "parts": [
+        "月亮",
+        "兰花"
+      ],
+      "source_ordinals": [
+        45
+      ],
+      "review_status": "待审核",
+      "note": "候选语义拆分；须由熟悉中国手语的人员确认动作和语序。"
+    },
+    {
+      "rule_id": "NEWCMP060",
+      "term": "仙后座A超新星遗迹",
+      "aliases": [],
+      "policy": "always",
+      "parts": [
+        "仙后座A",
+        "超新星",
+        "遗迹"
+      ],
+      "source_ordinals": [
+        46
+      ],
+      "review_status": "待审核",
+      "note": "候选语义拆分；须由熟悉中国手语的人员确认动作和语序。"
+    }
+  ]
+}
