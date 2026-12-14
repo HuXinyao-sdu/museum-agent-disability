@@ -328,8 +328,51 @@ function positionForArtifact(artifact: WorldArtifact) {
   return { hall, position: hall.position.clone().add(gridPosition(order, total)) };
 }
 
-function normalizeModel(model: THREE.Object3D, baseHeight: number) {
-  const rawBox = new THREE.Box3().setFromObject(model);
+// ===== 左侧导览列表顺序 =====
+// 按展厅里文物的实际相邻位置排列，而不是按数据文件里的顺序：
+//   1) 展区先后：马踏飞燕所在展区（青铜器馆）最前，其次中国文物（瓷器馆、石窟佛教造像馆、中央中庭），
+//      再国外文物（世界文明馆），最后科技文物（自然标本馆）；
+//   2) 展区内按网格的实际相邻位置逐排推进（先按 z 分行，再按 x 从左到右），
+//      相当于沿着展厅一排排看过去，相邻的两件在清单里也相邻；
+//   3) 马踏飞燕固定排在本展区第一位。
+const guideZoneOrder = ["bronze", "porcelain", "buddhist", "center", "world", "nature"];
+const guideAnchorId = "matafeiyan";
+
+function guideZoneRank(hall: Hall) {
+  const zone = hall.id === "lobby" ? "center" : hall.id;
+  const index = guideZoneOrder.indexOf(zone);
+  return index < 0 ? guideZoneOrder.length : index;
+}
+
+function sortExhibitsForGuide(list: Exhibit[]): Exhibit[] {
+  const keys = new Map<Exhibit, { zone: number; row: number; col: number }>();
+  for (const exhibit of list) {
+    keys.set(exhibit, {
+      zone: guideZoneRank(exhibit.hall),
+      row: Math.round((exhibit.position.z - exhibit.hall.position.z) * 100),
+      col: Math.round((exhibit.position.x - exhibit.hall.position.x) * 100),
+    });
+  }
+  return [...list].sort((a, b) => {
+    const ka = keys.get(a)!;
+    const kb = keys.get(b)!;
+    if (ka.zone !== kb.zone) {
+      return ka.zone - kb.zone;
+    }
+    if (a.artifact.id === guideAnchorId) {
+      return -1;
+    }
+    if (b.artifact.id === guideAnchorId) {
+      return 1;
+    }
+    if (ka.row !== kb.row) {
+      return ka.row - kb.row;
+    }
+    return ka.col - kb.col;
+  });
+}
+
+function normalizeModel(model: THREE.Object3D, baseHeight: number) {  const rawBox = new THREE.Box3().setFromObject(model);
   const rawSize = rawBox.getSize(new THREE.Vector3());
   const maxSize = Math.max(rawSize.x, rawSize.y, rawSize.z) || 1;
   const scale = 3.25 / maxSize;
@@ -826,7 +869,8 @@ async function bootstrap() {
 
   const allArtifacts = [...worldArtifacts, ...manifestArtifacts];
   registerZones(allArtifacts);
-  exhibits = allArtifacts.map(createExhibit);
+  // 先按原顺序摆位（保证展厅里的实际位置不变），再按展区与相邻位置重排导览清单
+  exhibits = sortExhibitsForGuide(allArtifacts.map(createExhibit));
   buildSidebar();
   bindEvents();
   initSignWindow();
