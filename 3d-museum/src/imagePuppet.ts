@@ -325,7 +325,13 @@ class ImagePuppet implements ShadowPuppetHandle {
 
   speak(text: string): void {
     // 标记在这里被剥掉，排进动作时间表；纯文本交给上层送 TTS
-    this.director.speak(text, performance.now());
+    // 注意：这里只排表不起演，等配音真开口时再调 start()
+    this.director.speak(text);
+  }
+
+  /** 配音真开口那一刻起演：动作与声音同步开始 */
+  start(leadMs = 20): void {
+    this.director.go(performance.now(), leadMs);
   }
 
   /** 云端语音拿到真实时长后重排动作，让句中动作与字音对齐（可选接口） */
@@ -343,11 +349,11 @@ class ImagePuppet implements ShadowPuppetHandle {
   }
 
   narrate(): void {
-    this.director.narrate(performance.now());
+    this.director.narrate();
   }
 
   farewell(): void {
-    this.director.farewell(performance.now());
+    this.director.farewell();
   }
 
   enter(delay = 0): void {

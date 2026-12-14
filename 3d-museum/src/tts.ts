@@ -76,7 +76,8 @@ async function synthesize(text: string, p: VoiceProfile): Promise<string> {
 
 export type PreparedSpeech = {
   durationMs: number;
-  play: () => Promise<number>;
+  /** 开始播放；onStart 在真正出声那一刻回调（用来对齐影人动作） */
+  play: (onStart?: () => void) => Promise<number>;
 };
 
 /** 预合成一段语音：先拿到音频与时长，再决定何时播放（便于字幕/文物高亮对齐） */
@@ -103,10 +104,18 @@ export async function prepareMiniMax(text: string, p: VoiceProfile): Promise<Pre
 
   return {
     durationMs,
-    play: () =>
+    play: (onStart?: () => void) =>
       new Promise<number>((resolve) => {
         stopSpeech();
         activeAudio = audio;
+        let started = false;
+        const fireStart = () => {
+          if (started) return;
+          started = true;
+          onStart?.();
+        };
+        // 真正出声才回调，跳过解码与调度那几十毫秒
+        audio.onplaying = fireStart;
         audio.onended = () => {
           if (activeAudio === audio) activeAudio = null;
           resolve(durationMs);
@@ -116,8 +125,14 @@ export async function prepareMiniMax(text: string, p: VoiceProfile): Promise<Pre
           if (activeAudio === audio) activeAudio = null;
           resolve(0);
         };
-        audio.onerror = () => resolve(0);
-        audio.play().catch(() => resolve(0));
+        audio.onerror = () => {
+          fireStart();
+          resolve(0);
+        };
+        audio.play().catch(() => {
+          fireStart();
+          resolve(0);
+        });
       }),
   };
 }
@@ -125,7 +140,7 @@ export async function prepareMiniMax(text: string, p: VoiceProfile): Promise<Pre
 /** 浏览器本地语音兜底（断网 / 接口未启动 / 密钥失效时） */
 export function playBrowserSpeech(
   text: string,
-  opts: { rate?: number; pitch?: number; voice?: SpeechSynthesisVoice | null } = {},
+  opts: { rate?: number; pitch?: number; voice?: SpeechSynthesisVoice | null; onStart?: () => void } = {},
 ): Promise<number> {
   if (typeof window === "undefined" || !("speechSynthesis" in window)) return Promise.resolve(0);
   window.speechSynthesis.cancel();
@@ -137,6 +152,7 @@ export function playBrowserSpeech(
     utter.pitch = opts.pitch ?? 1;
     utter.volume = 1;
     if (opts.voice) utter.voice = opts.voice;
+    utter.onstart = () => opts.onStart?.();
     utter.onend = () => resolve(est);
     utter.onerror = () => resolve(est);
     window.speechSynthesis.speak(utter);

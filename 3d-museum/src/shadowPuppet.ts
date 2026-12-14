@@ -449,6 +449,8 @@ export interface ShadowPuppetHandle {
   el: HTMLDivElement;
   /** 说一句台词：挑一个动作（台词里的〔act:x〕标记会被解析成句内微动作） */
   speak(text: string): void;
+  /** 配音真开口那一刻起演，避免动作抢在声音前面（矢量影人不支持，可选） */
+  start?(leadMs?: number): void;
   /** 云端语音拿到真实时长后重排动作（矢量影人不支持，可选） */
   retime?(durationMs: number): void;
   /** 语音播放开始/结束，用于叠说话抖动（可选） */

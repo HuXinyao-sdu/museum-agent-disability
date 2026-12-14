@@ -1024,15 +1024,28 @@ async function playShadowTheater(script: string, playBtn: HTMLButtonElement, sto
       mentionTimer = window.setTimeout(lightArtifact, delay);
       if (frac < 0.08) lightArtifact();
     }
+    // 动作与发声抖动都等配音「真正出声」那一刻才起，避免"先比划、后出声"
+    let kicked = false;
+    const kick = () => {
+      if (kicked) return;
+      kicked = true;
+      leftPup?.start?.();
+      rightPup?.start?.();
+      speakingPup?.voice?.(true);
+    };
+    const guard = window.setTimeout(kick, 500); // 兜底：个别浏览器不触发 onplaying / onstart
     if (prepared) {
-      speakingPup?.voice?.(true);
-      await prepared.play();
-      speakingPup?.voice?.(false);
+      await prepared.play(kick);
     } else {
-      speakingPup?.voice?.(true);
-      await playBrowserSpeech(cleanText, { rate: voice.rate, pitch: voice.pitch, voice: pickVoice(voice.voiceName) });
-      speakingPup?.voice?.(false);
+      await playBrowserSpeech(cleanText, {
+        rate: voice.rate,
+        pitch: voice.pitch,
+        voice: pickVoice(voice.voiceName),
+        onStart: kick,
+      });
     }
+    window.clearTimeout(guard);
+    speakingPup?.voice?.(false);
     // 一句说完，动作回落到待机
     if (mentionTimer) window.clearTimeout(mentionTimer);
     shadowPuppets.left?.settle();

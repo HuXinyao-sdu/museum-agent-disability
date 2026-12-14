@@ -66,6 +66,12 @@ export const MICRO: Record<"nod" | "shake" | "point", Clip> = {
   point: { kind: "micro", dur: 750, keys: [[0, {}], [0.32, { arm: 16, fore: 3, headTurn: 0.6, lean: 3, dx: 1.4 }], [0.7, { arm: 14.5, fore: 2.4, headTurn: 0.5, lean: 2.6, dx: 1.2 }], [1, {}]] },
 };
 
+/**
+ * 动作层统一增益：原有 8 段关键帧数值一字不改，只在这里整体放大。
+ * 1.3 = 幅度加三成；待机呼吸、漂移、偏头、发声抖动都不走这一层，保持原样。
+ */
+export const ACT_GAIN = 1.3;
+
 /* ---------------------------------------------------------------- 触发规则 */
 
 const REFUTE_RE = /差矣|未必|只知其一|不然|岂能|可笑/;
@@ -287,6 +293,10 @@ export class ActDirector {
   private startAt = 0;
   private scale = 1; // 真机时长 / 估时，retime 时更新
   private running: Running[] = [];
+  /** 已排好但还没起演：等语音真开口那一刻 go() 才起步 */
+  private armed = false;
+  /** 旁白那一记点头也一起等开口 */
+  private pendingNod = false;
   private speaking = false;
   private voiceOffAt = 0;
   private lastActs: ActName[] = [];
@@ -304,34 +314,55 @@ export class ActDirector {
     return this.rand / 233280;
   }
 
-  /** 开始一句：解析标记、排动作，返回去掉标记的纯文本（送 TTS 用） */
-  speak(text: string, now = performance.now()): string {
+  /**
+   * 排一句（只做准备，不起演）：解析标记、排动作，返回去掉标记的纯文本（送 TTS 用）。
+   * 真正的起步交给 go()，由配音「开始播放」那一刻触发，避免动作抢在声音前面。
+   */
+  speak(text: string): string {
     const plan = planSentence(text, { avoid: this.lastActs });
     this.plan = plan;
-    this.startAt = now + 120;
+    this.startAt = 0;
     this.scale = 1;
     this.running = [];
+    this.armed = true;
+    this.pendingNod = false;
     this.lastActs = plan.cues.map((c) => c.act).slice(-2);
-    plan.cues.forEach((c) => {
-      this.running.push({ act: c.act, start: this.startAt + c.at * plan.span * this.scale, dur: c.dur, layer: c.layer });
-    });
     return plan.plain;
+  }
+
+  /** 语音真开口时调一次：从这里开始排时间轴（leadMs 默认 60ms，动作略早于声带一点点） */
+  go(now = performance.now(), leadMs = 60): void {
+    if (!this.armed && !this.pendingNod) return;
+    this.startAt = now + Math.max(0, leadMs);
+    this.armed = false;
+    if (this.pendingNod) {
+      this.pendingNod = false;
+      this.running = [{ act: "nod", start: this.startAt, dur: MICRO.nod.dur, layer: "micro" }];
+      return;
+    }
+    this.schedule();
+  }
+
+  /** 按当前 startAt 与 span 重排每个动作的绝对时间 */
+  private schedule(): void {
+    if (!this.plan || this.startAt <= 0) return;
+    const span = this.plan.span * this.scale;
+    // 第一段动作贴到 startAt：不留下"开口后先空站两百毫秒"的迟滞
+    const t0 = this.plan.cues.reduce((m, c) => Math.min(m, c.at), 1);
+    this.running = this.plan.cues.map((c) => ({
+      act: c.act,
+      start: this.startAt + Math.max(0, c.at - t0) * span,
+      dur: c.dur,
+      layer: c.layer,
+    }));
   }
 
   /** 云端语音回来后用真实时长重排，保证动作和字音对齐 */
   retime(durationMs: number): void {
     if (!this.plan || !isFinite(durationMs) || durationMs <= 0) return;
-    const ratio = durationMs / this.plan.span;
-    const scroll = performance.now() - this.startAt;
     this.plan.span = durationMs;
-    this.running = this.plan.cues.map((c) => ({
-      act: c.act,
-      start: this.startAt + c.at * durationMs,
-      dur: c.dur,
-      layer: c.layer,
-    }));
-    void ratio;
-    void scroll;
+    this.scale = 1;
+    if (!this.armed && !this.pendingNod) this.schedule();
   }
 
   /**
@@ -360,15 +391,23 @@ export class ActDirector {
   settle(): void {
     this.plan = null;
     this.running = [];
+    this.armed = false;
+    this.pendingNod = false;
   }
 
-  narrate(now = performance.now()): void {
+  /** 旁白：只排一记点头，同样等开口（go）才动 */
+  narrate(): void {
     this.plan = null; // 旁白不该继承上一句的“你”字前倾
-    this.running = [{ act: "nod", start: now + 100, dur: MICRO.nod.dur, layer: "micro" }];
+    this.running = [];
+    this.startAt = 0;
+    this.pendingNod = true;
+    this.armed = false;
   }
 
   farewell(now = performance.now()): void {
     this.plan = null;
+    this.armed = false;
+    this.pendingNod = false;
     this.running = [{ act: "bow", start: now, dur: CLIPS.bow.dur, layer: "main" }];
   }
 
@@ -423,7 +462,7 @@ export class ActDirector {
       pose.head += Math.sin(t * Math.PI * 2 * 4.5) * (2 / 3.4) * (action ? 0.5 : 1) * gain;
     }
 
-    // 动作层
+    // 动作层（幅度统一乘 ACT_GAIN；待机呼吸与微动不受影响）
     for (const r of this.running) {
       if (now < r.start) continue;
       const p = clamp01((now - r.start) / r.dur);
@@ -432,7 +471,7 @@ export class ActDirector {
       if (!clip) continue;
       const part = sampleClip(clip, p);
       (Object.keys(part) as Array<keyof Pose>).forEach((key) => {
-        pose[key] = (pose[key] ?? 0) + (part[key] ?? 0);
+        pose[key] = (pose[key] ?? 0) + (part[key] ?? 0) * ACT_GAIN;
       });
     }
 
