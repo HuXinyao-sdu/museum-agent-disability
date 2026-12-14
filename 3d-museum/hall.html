@@ -51,12 +51,31 @@
           <span class="agent-artifact-name" id="agent-artifact-name">未选中</span>
         </div>
         <div class="agent-tabs" role="tablist" aria-label="Agent 功能">
-          <button class="agent-tab active" data-tab="chat" type="button" role="tab">古人对话</button>
+          <button class="agent-tab active" data-tab="sign" type="button" role="tab">手语讲解</button>
+          <button class="agent-tab" data-tab="chat" type="button" role="tab">古人对话</button>
           <button class="agent-tab" data-tab="kids" type="button" role="tab">儿童动画</button>
           <button class="agent-tab" data-tab="film" type="button" role="tab">历史影像</button>
         </div>
         <div class="agent-body">
-          <section class="agent-pane active" data-pane="chat" role="tabpanel">
+          <section class="agent-pane active" data-pane="sign" role="tabpanel">
+            <div class="sign-pane">
+              <div class="sign-pane-bar">
+                <span class="sign-pane-status" id="sign-pane-status" data-state="idle">待连接</span>
+                <div class="sign-pane-tools">
+                  <button type="button" id="sign-pane-reload" title="重新加载">↻</button>
+                  <button type="button" id="sign-pane-config" title="服务地址">⚙</button>
+                  <button type="button" id="sign-pane-open" title="在新窗口打开">↗</button>
+                </div>
+              </div>
+              <div class="sign-pane-config" id="sign-pane-configbox" hidden>
+                <input id="sign-pane-url" type="text" inputmode="url" placeholder="http://127.0.0.1:8765/?embed=1" autocomplete="off" />
+                <button id="sign-pane-save" type="button">接入</button>
+                <p>默认连本机 MuseumSign（127.0.0.1:8765）。换机器时填对方局域网地址，例如 <code>http://192.168.1.20:8765/?embed=1</code>。</p>
+              </div>
+              <iframe id="sign-pane-frame" title="手语智能问答" allow="microphone; camera; autoplay" loading="lazy"></iframe>
+            </div>
+          </section>
+          <section class="agent-pane" data-pane="chat" role="tabpanel">
             <div class="agent-roles-view" id="agent-roles-view">
               <p class="agent-hint" id="agent-chat-hint">选中一件文物，自动推荐相关历史人物。</p>
               <div class="agent-roles" id="agent-roles"></div>
@@ -86,26 +105,6 @@
           </section>
         </div>
       </aside>
-      <button class="signwin-toggle" id="signwin-toggle" type="button" title="手语小窗：本地手语数字人问答" aria-controls="signwin" aria-expanded="false">手</button>
-      <section class="signwin" id="signwin" aria-label="手语智能问答小窗" hidden>
-        <header class="signwin-head">
-          <span class="signwin-title">手语智能问答</span>
-          <span class="signwin-status" id="signwin-status" data-state="idle" title="待连接">待连接</span>
-          <div class="signwin-actions">
-            <button type="button" data-act="reload" title="重新连接">↻</button>
-            <button type="button" data-act="size" title="放大 / 还原">⤢</button>
-            <button type="button" data-act="config" title="设置地址">⚙</button>
-            <button type="button" data-act="open" title="在新窗口打开">↗</button>
-            <button type="button" data-act="close" title="收起">✕</button>
-          </div>
-        </header>
-        <div class="signwin-config" id="signwin-config" hidden>
-          <input id="signwin-url" type="text" inputmode="url" placeholder="http://127.0.0.1:8765/?embed=1" autocomplete="off" />
-          <button id="signwin-save" type="button">接入</button>
-          <p>默认连本机的手语服务 MuseumSign（127.0.0.1:8765）。换到别的机器时填对方的局域网地址，例如 <code>http://192.168.1.20:8765/?embed=1</code>；也可在网址后加 <code>?sign=地址</code> 临时指定。</p>
-        </div>
-        <iframe id="signwin-frame" title="手语智能问答" loading="lazy" allow="microphone; camera; autoplay" referrerpolicy="no-referrer"></iframe>
-      </section>
       <section class="info-card" id="info-card" aria-live="polite">
         <div class="info-card-head">
           <p class="kicker">华夏珍宝 · 馆内陈列</p>

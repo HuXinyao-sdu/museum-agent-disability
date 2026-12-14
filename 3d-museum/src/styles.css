@@ -1978,215 +1978,6 @@ h1 {
   border: 1px solid rgba(216, 178, 106, 0.35);
 }
 
-/* ===== 手语小窗（局域网 iframe 接入同学的手语问答） ===== */
-.signwin-toggle {
-  position: fixed;
-  top: calc(50% + 104px);
-  right: 12px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 42px;
-  height: 42px;
-  border: 1px solid rgb(241 195 101 / 55%);
-  border-radius: 50%;
-  color: #f1c365;
-  font-size: 15px;
-  letter-spacing: 0;
-  background: rgb(17 20 24 / 82%);
-  box-shadow: 0 12px 32px rgb(0 0 0 / 30%);
-  backdrop-filter: blur(18px);
-  cursor: pointer;
-  z-index: 30;
-  transition: background 160ms ease, border-color 160ms ease, transform 160ms ease;
-}
-
-.signwin-toggle:hover,
-.signwin-toggle.active {
-  border-color: rgb(241 195 101 / 92%);
-  background: rgb(30 34 38 / 90%);
-  transform: translateY(-1px);
-}
-
-.signwin {
-  position: fixed;
-  right: 20px;
-  bottom: 20px;
-  width: min(560px, calc(100vw - 40px));
-  height: min(560px, 76vh);
-  display: flex;
-  flex-direction: column;
-  border: 1px solid rgb(241 195 101 / 32%);
-  border-radius: 10px;
-  background: rgb(14 16 19 / 94%);
-  box-shadow: 0 24px 60px rgb(0 0 0 / 45%);
-  backdrop-filter: blur(18px);
-  overflow: hidden;
-  z-index: 40;
-  transition: width 200ms ease, height 200ms ease;
-}
-
-.signwin[hidden] {
-  display: none;
-}
-
-.signwin.signwin-big {
-  width: min(880px, calc(100vw - 40px));
-  height: min(760px, 88vh);
-}
-
-.signwin-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 8px 8px 12px;
-  border-bottom: 1px solid rgb(255 255 255 / 10%);
-  background: rgb(24 27 31 / 86%);
-  cursor: default;
-  user-select: none;
-}
-
-.signwin-title {
-  color: #f4e6c8;
-  font-size: 13px;
-  letter-spacing: 1px;
-  white-space: nowrap;
-}
-
-.signwin-status {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  color: #9aa3ad;
-  font-size: 11px;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.signwin-status[data-state="ok"] {
-  color: #8bd6a4;
-}
-
-.signwin-status[data-state="loading"] {
-  color: #f1c365;
-}
-
-.signwin-status[data-state="fail"] {
-  color: #e88b7f;
-}
-
-.signwin-actions {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  flex: none;
-}
-
-.signwin-actions button {
-  width: 24px;
-  height: 24px;
-  border: 1px solid transparent;
-  border-radius: 5px;
-  color: #c9d1d9;
-  font-size: 12px;
-  line-height: 1;
-  background: transparent;
-  cursor: pointer;
-}
-
-.signwin-actions button:hover {
-  border-color: rgb(241 195 101 / 40%);
-  color: #f1c365;
-  background: rgb(241 195 101 / 8%);
-}
-
-.signwin-config {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  padding: 10px 12px;
-  border-bottom: 1px solid rgb(255 255 255 / 10%);
-  background: rgb(20 23 27 / 92%);
-}
-
-.signwin-config[hidden] {
-  display: none;
-}
-
-.signwin-config input {
-  flex: 1;
-  min-width: 180px;
-  padding: 6px 9px;
-  border: 1px solid rgb(255 255 255 / 16%);
-  border-radius: 6px;
-  color: #e8edf2;
-  font-size: 12px;
-  background: rgb(10 12 15 / 90%);
-}
-
-.signwin-config input:focus {
-  outline: none;
-  border-color: rgb(241 195 101 / 60%);
-}
-
-.signwin-config button {
-  padding: 6px 14px;
-  border: 1px solid rgb(241 195 101 / 45%);
-  border-radius: 6px;
-  color: #f1c365;
-  font-size: 12px;
-  background: rgb(241 195 101 / 10%);
-  cursor: pointer;
-}
-
-.signwin-config p {
-  width: 100%;
-  margin: 0;
-  color: #9aa3ad;
-  font-size: 11px;
-  line-height: 1.5;
-}
-
-.signwin-config code {
-  color: #f1c365;
-  font-size: 11px;
-}
-
-.signwin iframe {
-  flex: 1;
-  width: 100%;
-  border: none;
-  background: #0d0f12;
-}
-
-@media (max-width: 720px) {
-  .signwin-toggle {
-    top: auto;
-    bottom: 84px;
-    right: 14px;
-    width: 46px;
-    height: 46px;
-  }
-
-  .signwin {
-    right: 8px;
-    bottom: 8px;
-    width: calc(100vw - 16px);
-    height: 62vh;
-  }
-
-  .signwin.signwin-big {
-    width: calc(100vw - 16px);
-    height: 80vh;
-  }
-}
-
-/* 小窗展开时隐藏右侧圆形入口，避免和面板叠在一起 */
-.signwin-toggle.active {
-  visibility: hidden;
-  opacity: 0;
-  pointer-events: none;
-}
 
 /* —— 插播一条历史传讯：与皮影小剧场分开的独立短片栏目 —— */
 .news-bulletin {
@@ -2389,4 +2180,112 @@ h1 {
     width: 100%;
     height: 128px;
   }
+}
+
+/* ===== 智能导览 · 手语讲解面板 ===== */
+.agent-pane[data-pane="sign"] {
+  padding: 10px 12px 12px;
+  overflow: hidden;
+}
+
+.sign-pane {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sign-pane-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sign-pane-status {
+  font-size: 11.5px;
+  letter-spacing: 0.04em;
+  color: #9aa3ad;
+}
+
+.sign-pane-status[data-state="ok"] { color: #8fd3a6; }
+.sign-pane-status[data-state="loading"] { color: #e0c58a; }
+.sign-pane-status[data-state="fail"] { color: #e0a48a; }
+
+.sign-pane-tools {
+  margin-left: auto;
+  display: flex;
+  gap: 3px;
+}
+
+.sign-pane-tools button {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  border: 1px solid rgb(241 195 101 / 22%);
+  background: transparent;
+  color: #cbbfa6;
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+  transition: color 160ms ease, border-color 160ms ease;
+}
+
+.sign-pane-tools button:hover {
+  color: #f1c365;
+  border-color: rgb(241 195 101 / 60%);
+}
+
+.sign-pane-config {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 6px;
+}
+
+.sign-pane-config[hidden] { display: none; }
+
+.sign-pane-config input {
+  min-width: 0;
+  padding: 6px 9px;
+  border-radius: 6px;
+  border: 1px solid rgb(255 255 255 / 14%);
+  background: rgb(0 0 0 / 30%);
+  color: #e8e2d6;
+  font-size: 12px;
+}
+
+.sign-pane-config input:focus {
+  outline: none;
+  border-color: rgb(241 195 101 / 70%);
+}
+
+.sign-pane-config button {
+  padding: 6px 12px;
+  border-radius: 6px;
+  border: 1px solid rgb(241 195 101 / 45%);
+  background: rgb(241 195 101 / 12%);
+  color: #f1c365;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.sign-pane-config p {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: #8d9299;
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.sign-pane-config code {
+  color: #d8b26a;
+}
+
+.sign-pane iframe {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  border: 1px solid rgb(241 195 101 / 18%);
+  border-radius: 8px;
+  background: #17120d;
 }

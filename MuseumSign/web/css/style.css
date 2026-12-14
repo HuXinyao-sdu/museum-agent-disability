@@ -171,3 +171,39 @@
       .gloss-wrap { padding-top: 21px; }
     }
     @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+
+    /* 嵌入模式（?embed=1）：展厅侧栏 / 小窗里用，砍掉装饰、把提问与回答顶到最前 */
+    .embed .main { max-width: none; padding: 12px 12px 16px; }
+    .embed .eyebrow,
+    .embed .hero,
+    .embed .section-label,
+    .embed .answer-label,
+    .embed .rule,
+    .embed .under-note { display: none; }
+    .embed .ask-panel { padding: 12px 13px 10px; box-shadow: none; }
+    .embed .ask-head { margin-bottom: 8px; }
+    .embed .input-modes { margin-bottom: 8px; }
+    .embed .examples { margin-top: 8px; }
+    .embed .experience { display: flex; flex-direction: column; min-height: 0; margin-top: 10px; }
+    .embed .story { padding: 12px 13px 10px; min-height: 0; }
+    .embed .story h2 { margin: 0 0 6px; font-size: 15px; letter-spacing: .08em; }
+    .embed .artifact-meta { font-size: 11px; }
+    .embed .answer { font-size: 13px; line-height: 1.78; }
+    .embed .gloss-wrap { padding-top: 10px; }
+    .embed .gloss { font-size: 11px; }
+    .embed .stage { border-left: 0; border-top: 1px solid var(--line); }
+    .embed .stage-top { min-height: 34px; padding: 0 12px; font-size: 10px; }
+    .embed .avatar-frame { height: 260px; min-height: 260px; flex: none; }
+    .embed .avatar-frame img { width: 320px; top: -4px; }
+    .embed .video-status { font-size: 10px; }
+    .embed #service-status { max-width: 54%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 10px; }
+    .embed .examples { flex-wrap: nowrap; overflow-x: auto; gap: 6px 8px; scrollbar-width: none; }
+    .embed .examples > span:first-child { flex: none; white-space: nowrap; }
+    .embed .examples::-webkit-scrollbar { display: none; }
+    .embed .example-question { flex: none; padding: 4px 10px; border: 1px solid rgba(194, 161, 98, .34); border-radius: 999px; white-space: nowrap; text-decoration: none; }
+    .embed .example-question:hover { border-color: var(--gold-soft); }
+    .embed .camera-help { font-size: 11px; }
+    .embed .request-status { min-height: 14px; margin-top: 8px; font-size: 11px; }
+    .embed .gloss-head em { display: none; }
+    .embed .avatar-frame { height: 220px; min-height: 220px; }
+    .embed .avatar-frame img { width: 300px; }

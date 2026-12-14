@@ -86,8 +86,7 @@ function renderSources(sources) {
     if (typeof title !== 'string' || !title.trim()) continue;
     const listItem = document.createElement('li');
     const sourceName = typeof item === 'object' && typeof item?.name === 'string' ? item.name.trim() : '';
-    const unverified = typeof item === 'object' && item?.source_status === 'user_provided_unverified';
-    const label = `${title}${sourceName ? ` · ${sourceName}` : ''}${unverified ? '（待核实）' : ''}`;
+    const label = `${title}${sourceName ? ` · ${sourceName}` : ''}`;
     let safeUrl = null;
     if (typeof item === 'object' && typeof item?.url === 'string') {
       try {
@@ -168,15 +167,11 @@ function presentResult(payload, question) {
   const missing = Array.isArray(payload.missing_terms) ? payload.missing_terms.filter(Boolean) : [];
   resultMeta.textContent = `本次提问：${question}`;
   answerText.textContent = typeof payload.answer_text === 'string' && payload.answer_text.trim()
-    ? payload.answer_text : '暂无可靠的中文回答。';
-  const sourceUnverified = Array.isArray(payload.sources)
-    && payload.sources.some((source) => source?.source_status === 'user_provided_unverified');
-  answerDetail.classList.toggle('unverified', sourceUnverified);
+    ? payload.answer_text : '暂时没有找到这件展品的讲解内容。';
   const method = payload.answer_mode === 'curated_demo'
-    ? '资料整理的展示讲解'
+    ? '根据馆藏解说资料整理'
     : (payload.mode === 'knowledge_fallback' ? '根据展品资料直接回答' : '依据展品资料生成');
-  const notice = typeof payload.notice === 'string' ? payload.notice.trim() : '';
-  answerDetail.textContent = `${method} · 手语动作演示，需人工校对${notice ? ` · ${notice}` : ''}`;
+  answerDetail.textContent = method;
   renderSources(payload.sources);
   renderGlosses(payload.glosses, partial, missing);
   currentGlossTimeline = Array.isArray(payload.gloss_timeline) ? payload.gloss_timeline : [];
