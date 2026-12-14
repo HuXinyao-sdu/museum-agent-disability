@@ -6,3 +6,6 @@ dist/
 
 # 旧版短片备份（只留本地，不进仓库）
 3d-museum/public/theater/films/*/full_legacy.mp4
+
+# 旧版整片本地备份，不入库
+3d-museum/public/theater/films/matafeiyan/full_v1.mp4
