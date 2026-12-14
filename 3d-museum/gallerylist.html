@@ -6,59 +6,285 @@
   <title>馆藏图鉴 · 华夏珍宝数字博物馆</title>
   <style>
     :root {
-      --ink: #f0e8d8; --ink-soft: #9a8f7a; --gold: #c9a961; --gold-deep: #a8842c;
-      --line: rgba(201,169,97,0.15);
+      --ink: #f1ebdd; --ink-soft: #a9b3af; --gold: #d3ae74; --gold-deep: #a8842c;
+      --line: rgba(211, 174, 116, 0.18);
+      /* 墨绿绢底：取自设计稿的青铜绿，靠渐变拉开层次 */
+      --bg-0: #4b5f63; --bg-1: #3d4f53; --bg-2: #2c3b3f;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
       font-family: "STZhongsong", "KaiTi", "SimSun", serif; color: var(--ink);
       background:
-        radial-gradient(ellipse at top, rgba(60,45,28,0.4) 0%, transparent 60%),
-        radial-gradient(ellipse at bottom, rgba(20,15,10,0.6) 0%, transparent 50%),
-        linear-gradient(180deg, #251d14 0%, #1a140d 50%, #120e0a 100%);
+        radial-gradient(ellipse 80% 55% at 50% 0%, rgba(126, 152, 152, 0.42) 0%, transparent 62%),
+        linear-gradient(180deg, var(--bg-0) 0%, var(--bg-1) 46%, var(--bg-2) 100%);
+      background-attachment: fixed;
       min-height: 100vh;
     }
-    .header { display: flex; justify-content: space-between; align-items: center; padding: 18px 64px; background: rgba(18,14,10,0.8); backdrop-filter: blur(12px); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 10; }
+    .header { display: flex; justify-content: space-between; align-items: center; padding: 16px 64px; background: rgba(38, 52, 56, 0.55); backdrop-filter: blur(14px); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 30; }
     .brand { display: flex; align-items: center; gap: 14px; }
     .seal { width: 42px; height: 42px; border-radius: 50%; border: 1px solid var(--gold); color: var(--gold); display: grid; place-items: center; font-weight: bold; }
     .brand strong { font-size: 17px; letter-spacing: 4px; }
     .brand span { font-size: 9px; letter-spacing: 3px; color: var(--ink-soft); display: block; margin-top: 2px; }
     .nav { display: flex; gap: 36px; align-items: center; }
-    .nav a { color: var(--ink-soft); text-decoration: none; font-size: 14px; letter-spacing: 2px; }
+    .nav a { color: rgba(238, 232, 218, 0.72); text-decoration: none; font-size: 14px; letter-spacing: 2px; }
     .nav a.active { color: var(--gold); }
-    .nav .btn { padding: 10px 26px; border: 1px solid var(--gold-deep); color: var(--gold); text-decoration: none; }
+    .nav .btn { padding: 10px 26px; border: 1px solid rgba(211, 174, 116, 0.55); color: var(--gold); text-decoration: none; }
 
-    .feature { max-width: 1180px; margin: 50px auto 40px; padding: 0 44px; }
-    .feature-banner {
-      height: 340px;
-      background: linear-gradient(135deg, rgba(201,169,97,0.12), rgba(0,0,0,0.5));
-      border: 1px solid var(--line); border-radius: 12px;
-      padding: 40px; display: flex; flex-direction: column; justify-content: flex-end;
+    /* ================= 首屏：对齐设计稿（竖排书法标题 + 金线框 + 单件文物） ================= */
+    .hero {
       position: relative;
+      max-width: 1240px;
+      margin: 26px auto 10px;
+      height: min(66vh, 620px);
+      min-height: 480px;
+      display: grid;
+      grid-template-columns: 1.05fr 0.95fr;
+      align-items: center;
+      padding: 0 40px;
+      overflow: hidden;
     }
-    .feature-banner .badge { position: absolute; top: 20px; left: 20px; font-size: 11px; letter-spacing: 2px; color: var(--gold); border: 1px solid var(--gold-deep); padding: 4px 12px; border-radius: 999px; background: rgba(0,0,0,0.4); }
-    .feature-banner h2 { font-size: 32px; letter-spacing: 3px; color: #fff; margin-bottom: 10px; }
-    .feature-banner p { max-width: 500px; font-size: 14px; line-height: 1.8; color: #d8d0c0; }
+    .hero::before {
+      /* 身后压一层极淡的文物剪影，撑住画面不空 */
+      content: "";
+      position: absolute;
+      inset: -8% -6%;
+      background: radial-gradient(ellipse 58% 62% at 62% 52%, rgba(15, 24, 26, 0.42) 0%, transparent 70%);
+      pointer-events: none;
+    }
+    .hero-left { position: relative; z-index: 2; display: flex; align-items: center; gap: 34px; }
+    .hero-verse {
+      writing-mode: vertical-rl;
+      font-size: 21px;
+      letter-spacing: 0.42em;
+      color: rgba(240, 234, 220, 0.86);
+      line-height: 1.9;
+      padding-left: 6px;
+    }
+    .hero-title-wrap { position: relative; padding: 26px 20px 24px 34px; }
+    .hero-title-wrap::before,
+    .hero-title-wrap::after {
+      content: "";
+      position: absolute;
+      border: 1px solid rgba(211, 174, 116, 0.55);
+    }
+    .hero-title-wrap::before { left: 0; top: 8px; bottom: 36px; width: calc(100% - 10px); border-right: 0; border-bottom: 0; }
+    .hero-title-wrap::after { left: 0; top: 8px; bottom: 36px; width: 2px; background: linear-gradient(180deg, rgba(211,174,116,.55), rgba(211,174,116,0)); border: 0; }
+    .hero-title {
+      font-family: "STXingkai", "华文行楷", "KaiTi", "STKaiti", serif;
+      font-size: clamp(54px, 7.4vw, 96px);
+      line-height: 1.02;
+      letter-spacing: 0.06em;
+      color: #dfa96b;
+      text-shadow: 0 3px 18px rgba(0, 0, 0, 0.35);
+      display: flex;
+      flex-direction: row-reverse;
+      gap: 0 16px;
+      width: max-content;
+    }
+    .hero-title span { display: block; writing-mode: vertical-rl; font-weight: 400; letter-spacing: 0.1em; }
+    .hero-title-en {
+      margin-top: 10px;
+      font-family: "Times New Roman", serif;
+      font-size: 11px;
+      letter-spacing: 0.52em;
+      color: rgba(232, 219, 194, 0.62);
+      text-transform: uppercase;
+      writing-mode: vertical-rl;
+      height: 96px;
+      justify-self: start;
+    }
+    .hero-ring {
+      position: absolute;
+      right: 14px;
+      top: 6px;
+      width: 12px;
+      height: 18px;
+      border-radius: 8px;
+      border: 1.5px solid rgba(240, 234, 220, 0.85);
+    }
+    .hero-ring::after {
+      content: "";
+      position: absolute;
+      left: 50%;
+      bottom: -30px;
+      width: 1px;
+      height: 26px;
+      background: rgba(211, 174, 116, 0.5);
+      transform: translateX(-50%);
+    }
+    .hero-meta { margin-top: 18px; display: flex; gap: 12px; align-items: center; }
+    .hero-meta .dot { width: 5px; height: 5px; border-radius: 50%; background: var(--gold); }
+    .hero-meta strong { font-size: 15px; letter-spacing: 3px; color: #f6efdd; }
+    .hero-meta em { font-style: normal; font-size: 11.5px; letter-spacing: 1px; color: rgba(232, 224, 208, 0.62); }
 
-    .section-title { max-width: 1180px; margin: 0 auto 20px; padding: 0 44px; display: flex; justify-content: space-between; align-items: end; }
+    /* 「点击进入」卷轴小匾 */
+    .hero-enter {
+      position: absolute;
+      left: 46%;
+      top: 60%;
+      z-index: 3;
+      display: inline-grid;
+      place-items: center;
+      width: 52px;
+      padding: 12px 0;
+      writing-mode: vertical-rl;
+      font-size: 12.5px;
+      letter-spacing: 0.3em;
+      color: #f0e4cc;
+      text-decoration: none;
+      background: rgba(30, 42, 45, 0.45);
+      border: 1px solid rgba(240, 234, 220, 0.55);
+      box-shadow: 0 0 0 3px rgba(30, 42, 45, 0.45), 0 0 0 4px rgba(240, 234, 220, 0.28);
+      transition: background 0.3s ease, color 0.3s ease, transform 0.3s ease;
+    }
+    .hero-enter:hover { background: rgba(211, 174, 116, 0.22); color: #fff8e8; transform: translateY(-2px); }
+
+    .hero-art { position: relative; z-index: 2; display: grid; place-items: center; height: 100%; }
+    #banner-canvas { width: 520px; height: 520px; max-width: 100%; display: block; pointer-events: none; filter: drop-shadow(0 26px 44px rgba(0, 0, 0, 0.45)); }
+
+    /* 右侧竖排栏目导航（对齐设计稿三条竖字） */
+    .hero-nav {
+      position: absolute;
+      right: 34px;
+      top: 50%;
+      transform: translateY(-50%);
+      z-index: 3;
+      display: flex;
+      align-items: flex-start;
+      gap: 22px;
+      font-size: 12px;
+      letter-spacing: 0.34em;
+      color: rgba(238, 232, 218, 0.66);
+    }
+    .hero-nav a { writing-mode: vertical-rl; color: inherit; text-decoration: none; letter-spacing: 0.22em; line-height: 1.5; transition: color 0.25s ease; }
+    .hero-nav a:hover { color: var(--gold); }
+    .hero-nav i { font-style: normal; color: rgba(211, 174, 116, 0.45); }
+
+    .section-title { max-width: 1180px; margin: 8px auto 20px; padding: 0 44px; display: flex; justify-content: space-between; align-items: end; }
     .section-title .kicker { font-size: 12px; letter-spacing: 6px; color: var(--gold); margin-bottom: 8px; }
     .section-title h3 { font-size: 24px; letter-spacing: 3px; color: #fff; }
     .section-title .count { font-size: 12px; color: var(--ink-soft); }
 
     .grid { max-width: 1180px; margin: 0 auto 60px; padding: 0 44px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 20px; }
-    .card { background: rgba(0,0,0,0.4); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; transition: all 0.3s; cursor: pointer; text-decoration: none; color: inherit; display: block; }
-    .card:hover { border-color: rgba(201,169,97,0.4); transform: translateY(-4px); }
-    .card .img { height: 200px; background: linear-gradient(135deg, #3a2f20, #2a2115); display: grid; place-items: center; color: var(--gold); font-size: 32px; border-bottom: 1px solid var(--line); overflow: hidden; }
+    .card { background: rgba(20, 30, 32, 0.34); border: 1px solid var(--line); border-radius: 4px; overflow: hidden; transition: all 0.3s; cursor: pointer; text-decoration: none; color: inherit; display: block; }
+    .card:hover { border-color: rgba(211, 174, 116, 0.55); transform: translateY(-4px); box-shadow: 0 14px 30px rgba(0, 0, 0, 0.28); }
+    .card .img { height: 200px; background: linear-gradient(160deg, #efe6d2, #ddd0b4); display: grid; place-items: center; color: #8a7440; font-size: 32px; border-bottom: 1px solid var(--line); overflow: hidden; }
     .card .img canvas { max-width: 90%; max-height: 90%; display: block; margin: 0 auto; object-fit: contain; }
-    .card .info { padding: 12px 14px; background: rgba(18,14,10,0.9); }
-    .card .era { font-size: 11px; color: #d9c59a; letter-spacing: 1px; }
+    .card .info { padding: 12px 14px; background: rgba(26, 38, 40, 0.62); }
+    .card .era { font-size: 11px; color: #ddc9a2; letter-spacing: 1px; }
+
+    /* ================= 文物地图 ================= */
+    .map-band {
+      position: relative;
+      max-width: 1240px;
+      margin: 10px auto 54px;
+      padding: 30px 40px 26px;
+      display: grid;
+      grid-template-columns: 208px minmax(0, 1fr) 232px;
+      gap: 26px;
+      align-items: start;
+      border-top: 1px solid var(--line);
+      border-bottom: 1px solid var(--line);
+      background:
+        linear-gradient(180deg, rgba(20, 32, 35, 0.86), rgba(20, 32, 35, 0.9)),
+        url("/bg-ancient-painting.jpg") center/cover no-repeat;
+      overflow: hidden;
+    }
+    .map-band::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(ellipse 70% 76% at 52% 52%, rgba(12, 20, 22, 0.18) 0%, rgba(12, 20, 22, 0.5) 100%);
+      pointer-events: none;
+    }
+    .map-head { position: relative; z-index: 2; }
+    .map-kicker { font-size: 10.5px; letter-spacing: 0.36em; color: rgba(211, 174, 116, 0.85); }
+    .map-head h3 { margin: 10px 0 12px; font-size: 30px; letter-spacing: 0.16em; color: #f4eddd; }
+    .map-desc { font-size: 12px; line-height: 1.9; color: rgba(233, 226, 210, 0.66); }
+    .map-tabs { display: flex; gap: 8px; margin-top: 18px; }
+    .map-tab {
+      padding: 6px 16px; font-family: inherit; font-size: 12px; letter-spacing: 0.2em;
+      color: rgba(233, 226, 210, 0.7); background: rgba(18, 28, 30, 0.4);
+      border: 1px solid rgba(211, 174, 116, 0.3); cursor: pointer; transition: all 0.25s;
+    }
+    .map-tab.on { color: #fff4e0; border-color: rgba(211, 174, 116, 0.8); background: rgba(211, 174, 116, 0.18); }
+
+    .map-canvas { position: relative; z-index: 2; aspect-ratio: 1000 / 760; }
+    .map-canvas[data-tab="world"] { aspect-ratio: 1000 / 500; }
+    #map-svg { width: 100%; height: 100%; display: block; overflow: visible; }
+    #map-svg path { fill: rgba(214, 232, 230, 0.13); stroke: rgba(226, 240, 238, 0.62); stroke-width: 1.1; stroke-linejoin: round; transition: fill 0.25s ease; }
+    #map-svg path:hover { fill: rgba(211, 174, 116, 0.22); }
+    #map-svg path.on { fill: rgba(211, 174, 116, 0.28); stroke: rgba(246, 232, 202, 0.9); }
+
+    .map-pins { position: absolute; inset: 0; }
+    .map-pin {
+      position: absolute; transform: translate(-50%, -100%);
+      display: grid; justify-items: center; gap: 2px;
+      background: none; border: 0; padding: 0; cursor: pointer; font-family: inherit;
+    }
+    .map-pin .pin-dot {
+      width: 13px; height: 13px; border-radius: 50% 50% 50% 0;
+      transform: rotate(-45deg);
+      background: linear-gradient(140deg, #f0d296, #d3ae74);
+      box-shadow: 0 0 0 2px rgba(30, 42, 45, 0.55), 0 4px 10px rgba(0, 0, 0, 0.45);
+      transition: transform 0.2s ease, box-shadow 0.2s ease;
+    }
+    .map-pin .pin-label {
+      margin-top: 3px; font-size: 11px; letter-spacing: 0.08em; color: #f6efdd;
+      text-shadow: 0 1px 6px rgba(0, 0, 0, 0.85); white-space: nowrap;
+    }
+    .map-pin .pin-count {
+      position: absolute; top: -9px; right: -12px;
+      min-width: 15px; height: 15px; padding: 0 3px; border-radius: 999px;
+      font-size: 9px; line-height: 15px; color: #2a3739; background: #f4e6c8;
+    }
+    .map-pin:hover .pin-dot,
+    .map-pin.active .pin-dot { transform: rotate(-45deg) scale(1.22); box-shadow: 0 0 0 2px rgba(30, 42, 45, 0.6), 0 0 0 6px rgba(211, 174, 116, 0.22); }
+    .map-pin.active .pin-label { color: #ffe9bd; }
+    .map-pin.overseas .pin-dot { background: linear-gradient(140deg, #cfe6e2, #9fc0bb); }
+
+    .map-hint { position: absolute; left: 2px; bottom: -4px; font-size: 10.5px; letter-spacing: 0.12em; color: rgba(233, 226, 210, 0.5); }
+
+    .map-card {
+      position: absolute; z-index: 5; max-width: 244px;
+      padding: 12px 14px; background: rgba(24, 36, 39, 0.94);
+      border: 1px solid rgba(211, 174, 116, 0.5); box-shadow: 0 16px 34px rgba(0, 0, 0, 0.45);
+    }
+    .map-card h4 { font-size: 13px; letter-spacing: 0.12em; color: #f4eddd; margin-bottom: 4px; }
+    .map-card .map-card-sub { font-size: 10.5px; color: rgba(233, 226, 210, 0.55); margin-bottom: 8px; }
+    .map-card a {
+      display: flex; justify-content: space-between; gap: 8px;
+      padding: 4px 0; font-size: 12px; color: #e9dcc0; text-decoration: none;
+      border-top: 1px dashed rgba(211, 174, 116, 0.18);
+    }
+    .map-card a:hover { color: #ffdfa6; }
+    .map-card a span { color: rgba(233, 226, 210, 0.5); font-size: 10.5px; }
+
+    .map-legend { position: relative; z-index: 2; display: grid; gap: 2px; max-height: 380px; overflow: auto; }
+    .map-legend .lg-title { font-size: 10.5px; letter-spacing: 0.28em; color: rgba(211, 174, 116, 0.8); margin-bottom: 6px; }
+    .map-legend button {
+      display: flex; justify-content: space-between; align-items: baseline; gap: 8px;
+      padding: 6px 8px; background: none; border: 1px solid transparent;
+      font-family: inherit; font-size: 12px; color: rgba(233, 226, 210, 0.78);
+      text-align: left; cursor: pointer; transition: all 0.2s;
+    }
+    .map-legend button:hover, .map-legend button.on { border-color: rgba(211, 174, 116, 0.35); background: rgba(211, 174, 116, 0.1); color: #f6efdd; }
+    .map-legend button em { font-style: normal; font-size: 10.5px; color: rgba(233, 226, 210, 0.45); }
+
+    @media (max-width: 1180px) {
+      .map-band { grid-template-columns: 1fr; }
+      .map-canvas { max-width: 760px; margin: 0 auto; }
+      .map-legend { max-height: none; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .hero { grid-template-columns: 1fr; height: auto; }
+      .hero-art { height: 340px; }
+    }
 
     /* —— 左侧场馆导览 —— */
     #hall-nav {
       position: fixed; left: 18px; top: 50%; transform: translateY(-50%);
       width: 168px; z-index: 20; display: flex; flex-direction: column; gap: 4px;
       padding: 12px 8px;
-      background: linear-gradient(180deg, rgba(24,18,12,0.82), rgba(16,12,9,0.88));
+      background: linear-gradient(180deg, rgba(30, 44, 47, 0.86), rgba(20, 30, 33, 0.9));
       border: 1px solid var(--line); border-radius: 12px;
       backdrop-filter: blur(10px);
     }
@@ -112,14 +338,49 @@
     <div id="hall-nav-list"></div>
   </aside>
 
-  <div class="feature">
-    <a href="/gallerydistract.html?id=siyangfangzun" class="feature-banner" id="hall-feature" style="text-decoration:none;color:inherit;">
-      <span class="badge" data-i18n="g_badge">镇馆之宝</span>
-      <h2>四羊方尊</h2>
-      <p data-i18n="g_banner_desc">商代晚期青铜礼器，现存商代青铜方尊之中体型最大，造型雄奇，肩部四角卷角羊首栩栩如生。</p>
-      <canvas id="banner-canvas" style="position:absolute;right:40px;top:50%;transform:translateY(-50%);width:280px;height:280px;pointer-events:none;"></canvas>
-    </a>
-  </div>
+  <section class="hero" id="hall-feature">
+    <div class="hero-left">
+      <div class="hero-verse">奔腾不息<br />华章不断</div>
+      <div class="hero-title-wrap">
+        <span class="hero-ring" aria-hidden="true"></span>
+        <h1 class="hero-title"><span>华夏</span><span>珍宝</span></h1>
+        <p class="hero-title-en">HUAXIA ZHENBAO</p>
+        <div class="hero-meta">
+          <span class="dot"></span>
+          <strong data-i18n="g_badge">镇馆之宝</strong>
+          <em>四羊方尊 · 商代晚期</em>
+        </div>
+      </div>
+    </div>
+    <a class="hero-enter" href="/gallerydistract.html?id=siyangfangzun">点击进入</a>
+    <div class="hero-art">
+      <canvas id="banner-canvas"></canvas>
+    </div>
+    <nav class="hero-nav" aria-label="分馆导览">
+      <a href="#hall-bronze">青铜重器</a>
+      <a href="#hall-porcelain">瓷韵千年</a>
+      <a href="#hall-buddhist">佛光庄严</a>
+    </nav>
+  </section>
+
+  <section class="map-band" id="map-section" hidden>
+    <div class="map-head">
+      <p class="map-kicker">ARTIFACT MAP · 寻迹</p>
+      <h3>文物地图</h3>
+      <p class="map-desc">按每件展品的真实收藏地与出土地标点，点开位置即可进入对应文物。</p>
+      <div class="map-tabs">
+        <button type="button" class="map-tab on" data-tab="cn">中国</button>
+        <button type="button" class="map-tab" data-tab="world">世界</button>
+      </div>
+    </div>
+    <div class="map-canvas" id="map-canvas">
+      <svg id="map-svg" viewBox="0 0 1000 760" preserveAspectRatio="xMidYMid meet" aria-hidden="true"></svg>
+      <div class="map-pins" id="map-pins"></div>
+      <div class="map-card" id="map-card" hidden></div>
+      <p class="map-hint">点击地图上的标注查看该地馆藏</p>
+    </div>
+    <aside class="map-legend" id="map-legend"></aside>
+  </section>
 
   <div class="section-title">
     <div>
@@ -153,23 +414,32 @@
     // banner 3D模型
     const canvas = document.getElementById("banner-canvas");
     if (canvas) {
+      const VIEW = 520;
       const scene = new THREE.Scene();
       scene.background = null;
-      const camera = new THREE.PerspectiveCamera(45, canvas.clientWidth / canvas.clientHeight, 0.1, 100);
-      camera.position.set(0, 1, 3);
+      const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 100);
+      camera.position.set(0, 0.5, 4.0);
       const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
-      renderer.setSize(canvas.clientWidth, canvas.clientHeight);
       renderer.setPixelRatio(window.devicePixelRatio);
+      renderer.setSize(VIEW, VIEW);
 
-      const light = new THREE.DirectionalLight(0xffffff, 1.5);
-      light.position.set(5, 10, 7);
+      const light = new THREE.DirectionalLight(0xfff3dc, 2.6);
+      light.position.set(4, 8, 6);
       scene.add(light);
-      const ambient = new THREE.AmbientLight(0xffffff, 0.8);
+      const fill = new THREE.DirectionalLight(0xbfd8d4, 1.0);
+      fill.position.set(-5, 2, 3);
+      scene.add(fill);
+      const ambient = new THREE.AmbientLight(0xffffff, 1.0);
       scene.add(ambient);
 
       const controls = new OrbitControls(camera, canvas);
       controls.enableDamping = true;
-      controls.target.set(0, 0.5, 0);
+      controls.target.set(0, 0.05, 0);
+      // 首屏那件镇馆之宝缓慢自转，像展厅里的转台，不刺眼
+      controls.autoRotate = true;
+      controls.autoRotateSpeed = 0.55;
+      controls.enableZoom = false;
+      controls.enablePan = false;
 
       const loader = new GLTFLoader();
       loader.load("/my_art/siyangfangzun.glb", (gltf) => {
@@ -177,7 +447,7 @@
         const box = new THREE.Box3().setFromObject(model);
         const size = box.getSize(new THREE.Vector3());
         const center = box.getCenter(new THREE.Vector3());
-        const scale = 3.5 / Math.max(size.x, size.y, size.z);
+        const scale = 2.55 / Math.max(size.x, size.y, size.z);
         model.scale.setScalar(scale);
         model.position.sub(center.multiplyScalar(scale));
         scene.add(model);
@@ -191,9 +461,8 @@
       animate();
 
       window.addEventListener("resize", () => {
-        camera.aspect = canvas.clientWidth / canvas.clientHeight;
-        camera.updateProjectionMatrix();
-        renderer.setSize(canvas.clientWidth, canvas.clientHeight);
+        renderer.setPixelRatio(window.devicePixelRatio);
+        renderer.setSize(VIEW, VIEW);
       });
     }
 
@@ -381,6 +650,168 @@
     }, { passive: true });
 
     buildHallNav();
+
+    // ===== 文物地图：每件展品按真实收藏地落到图上 =====
+    // 机构名取自展品的 era 字段（"年代 · 收藏机构"），这里只做机构 → 城市/经纬度的对应
+    const PLACES = [
+      { id: "beijing", name: "北京", museums: "中国国家博物馆 · 故宫博物院", lon: 116.40, lat: 39.90, region: "cn", match: ["中国国家博物馆", "故宫博物院"] },
+      { id: "lanzhou", name: "兰州", museums: "甘肃省博物馆", lon: 103.83, lat: 36.06, region: "cn", match: ["甘肃省博物馆"] },
+      { id: "wuhan", name: "武汉", museums: "湖北省博物馆", lon: 114.30, lat: 30.59, region: "cn", match: ["湖北省博物馆"] },
+      { id: "guanghan", name: "广汉", museums: "三星堆博物馆", lon: 104.20, lat: 30.99, region: "cn", match: ["三星堆"] },
+      { id: "handan", name: "邯郸", museums: "响堂山石窟", lon: 114.19, lat: 36.57, region: "cn", match: ["响堂山"] },
+      { id: "washington", name: "华盛顿", museums: "史密森尼博物馆", lon: -77.03, lat: 38.89, region: "world", match: ["史密森尼"] },
+      { id: "berlin", name: "柏林", museums: "柏林新博物馆", lon: 13.40, lat: 52.52, region: "world", match: ["柏林"] },
+      { id: "venice", name: "威尼斯", museums: "威尼斯市立博物馆", lon: 12.33, lat: 45.44, region: "world", match: ["威尼斯"] },
+      { id: "nassau", name: "拿骚", museums: "巴哈马国家美术馆", lon: -77.34, lat: 25.06, region: "world", match: ["巴哈马"] },
+    ];
+
+    // 与 scripts/build_map_assets.py 相同的投影，保证点和底图对得上
+    const CN_PRJ = { lon0: 73, lon1: 136, lat1: 54, w: 1000, h: 760, k: 1.18 };
+    const WD_PRJ = { w: 1000, h: 500, latTop: 84, latBot: -58 };
+
+    function projPin(place) {
+      if (place.region === "cn") {
+        const sx = CN_PRJ.w / (CN_PRJ.lon1 - CN_PRJ.lon0);
+        return { x: (place.lon - CN_PRJ.lon0) * sx, y: (CN_PRJ.lat1 - place.lat) * sx * CN_PRJ.k, w: CN_PRJ.w, h: CN_PRJ.h };
+      }
+      return {
+        x: ((place.lon + 180) / 360) * WD_PRJ.w,
+        y: ((WD_PRJ.latTop - place.lat) / (WD_PRJ.latTop - WD_PRJ.latBot)) * WD_PRJ.h,
+        w: WD_PRJ.w,
+        h: WD_PRJ.h,
+      };
+    }
+
+    const placeOfArtifact = (art) => {
+      const era = art.era || "";
+      const hit = PLACES.find((p) => p.match.some((m) => era.includes(m)));
+      return hit ? hit.id : "digital";
+    };
+
+    const mapSvg = document.getElementById("map-svg");
+    const mapPins = document.getElementById("map-pins");
+    const mapCard = document.getElementById("map-card");
+    const mapLegend = document.getElementById("map-legend");
+    const mapCanvas = document.getElementById("map-canvas");
+    const shapeCache = {};
+    let mapTab = "cn";
+
+    async function loadShapes(tab) {
+      if (shapeCache[tab]) return shapeCache[tab];
+      try {
+        const resp = await fetch(`/venue/${tab === "cn" ? "china" : "world"}-map.json`, { cache: "force-cache" });
+        shapeCache[tab] = resp.ok ? await resp.json() : [];
+      } catch {
+        shapeCache[tab] = [];
+      }
+      return shapeCache[tab];
+    }
+
+    function hideMapCard() {
+      mapCard.hidden = true;
+      mapPins.querySelectorAll(".map-pin.active").forEach((el) => el.classList.remove("active"));
+      mapLegend.querySelectorAll("button.on").forEach((el) => el.classList.remove("on"));
+    }
+
+    function showPlace(place, groups) {
+      const list = groups[place.id] || [];
+      if (list.length === 0) return;
+      hideMapCard();
+      const pinEl = mapPins.querySelector(`[data-place="${place.id}"]`);
+      pinEl?.classList.add("active");
+      mapLegend.querySelector(`[data-place="${place.id}"]`)?.classList.add("on");
+      mapCard.innerHTML = `
+        <h4>${place.name} · ${list.length} 件</h4>
+        <p class="map-card-sub">${place.museums}</p>
+        ${list
+          .map((a) => `<a href="/gallerydistract.html?id=${a.id}">${a.name}<span>${(a.era || "").split(" · ")[0]}</span></a>`)
+          .join("")}
+      `;
+      mapCard.hidden = false;
+      // 贴着 pin 摆，靠近右/下边界时自动翻转
+      const pr = projPin(place);
+      const left = (pr.x / pr.w) * mapCanvas.clientWidth;
+      const top = (pr.y / pr.h) * mapCanvas.clientHeight;
+      const cw = mapCard.offsetWidth || 240;
+      const ch = mapCard.offsetHeight || 160;
+      const x = Math.min(Math.max(left + 18, 0), mapCanvas.clientWidth - cw - 4);
+      const y = Math.min(Math.max(top - ch * 0.4, 0), mapCanvas.clientHeight - ch - 4);
+      mapCard.style.left = `${x}px`;
+      mapCard.style.top = `${y}px`;
+    }
+
+    async function renderMap(tab = mapTab) {
+      mapTab = tab;
+      mapCanvas.dataset.tab = tab;
+      const shapes = await loadShapes(tab);
+      const vb = tab === "cn" ? "0 0 1000 760" : "0 0 1000 500";
+      mapSvg.setAttribute("viewBox", vb);
+      mapSvg.innerHTML = shapes.map((s) => `<path d="${s.d}"><title>${s.n}</title></path>`).join("");
+
+      // 只统计"有真实收藏地"的展品；概念馆藏单列在右栏
+      const groups = {};
+      const digital = [];
+      ALL_ARTIFACTS.forEach((a) => {
+        const pid = placeOfArtifact(a);
+        if (pid === "digital") digital.push(a);
+        else (groups[pid] ||= []).push(a);
+      });
+
+      mapPins.innerHTML = "";
+      const shown = PLACES.filter((p) => p.region === tab && (groups[p.id] || []).length > 0);
+      shown.forEach((p) => {
+        const pr = projPin(p);
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "map-pin" + (tab === "world" ? " overseas" : "");
+        btn.dataset.place = p.id;
+        btn.style.left = `${(pr.x / pr.w) * 100}%`;
+        btn.style.top = `${(pr.y / pr.h) * 100}%`;
+        btn.innerHTML = `<span class="pin-dot"></span><span class="pin-count">${(groups[p.id] || []).length}</span><span class="pin-label">${p.name}</span>`;
+        btn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          showPlace(p, groups);
+        });
+        mapPins.appendChild(btn);
+      });
+
+      mapLegend.innerHTML = `<div class="lg-title">收藏地 · ${tab === "cn" ? "中国" : "海外"}</div>`;
+      shown.forEach((p) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.dataset.place = p.id;
+        b.innerHTML = `<span>${p.name}<em style="font-style:normal;opacity:.55;margin-left:6px;">${p.museums.split(" · ")[0]}</em></span><em>${(groups[p.id] || []).length}</em>`;
+        b.addEventListener("click", () => showPlace(p, groups));
+        mapLegend.appendChild(b);
+      });
+      const digitalBtn = document.createElement("button");
+      digitalBtn.type = "button";
+      digitalBtn.innerHTML = `<span>数字馆藏<em style="font-style:normal;opacity:.55;margin-left:6px;">无实体收藏地</em></span><em>${digital.length}</em>`;
+      digitalBtn.addEventListener("click", () => {
+        document.getElementById("art-grid")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      });
+      const tip = document.createElement("div");
+      tip.className = "lg-title";
+      tip.style.marginTop = "10px";
+      tip.textContent = "其他";
+      mapLegend.appendChild(tip);
+      mapLegend.appendChild(digitalBtn);
+      hideMapCard();
+    }
+
+    document.querySelectorAll(".map-tab").forEach((b) => {
+      b.addEventListener("click", () => {
+        document.querySelectorAll(".map-tab").forEach((x) => x.classList.toggle("on", x === b));
+        void renderMap(b.dataset.tab);
+      });
+    });
+    mapCanvas.addEventListener("click", hideMapCard);
+
+    const mapSection = document.getElementById("map-section");
+    if (mapSection && ALL_ARTIFACTS.length) {
+      mapSection.hidden = false;
+      void renderMap("cn");
+    }
 
     // 创建共享离屏渲染器
     const scRenderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true, alpha: true });
