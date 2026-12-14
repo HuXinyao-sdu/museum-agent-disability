@@ -132,7 +132,7 @@
     .pattern-item .p-name { font-size: 15px; color: #fff; letter-spacing: 2px; margin: 0 0 6px; }
     .pattern-item .p-name em { font-style: normal; color: var(--gold); margin-right: 8px; }
     .pattern-item .p-desc { font-size: 13px; line-height: 1.9; color: var(--ink-soft); margin: 0; }
-    .pattern-tip { position: absolute; left: 16px; bottom: 14px; z-index: 5; font-size: 12px; letter-spacing: 2px; color: #8a6a20; background: rgba(255,252,244,0.82); padding: 6px 14px; border-radius: 999px; border: 1px solid rgba(201,169,97,0.5); pointer-events: none; transition: opacity .3s ease; }
+    .pattern-tip { position: absolute; left: 16px; bottom: 14px; z-index: 5; font-size: 13px; letter-spacing: 2px; line-height: 1.6; color: #8a6a20; background: rgba(255,252,244,0.82); padding: 7px 15px; border-radius: 999px; border: 1px solid rgba(201,169,97,0.5); pointer-events: none; opacity: .6; transition: opacity .3s ease; }
     .detail-img:has(.ag-root.open) .pattern-tip { opacity: 0; }
     /* 金线描纹开关（金色线稿层 · 只控制线稿显隐，不影响 3D 交互） */
     .po-toggle { position: absolute; left: 16px; top: 14px; z-index: 11; font: inherit; font-size: 12px; letter-spacing: 1.6px; color: #6b4e12; background: rgba(255,250,238,0.86); border: 1px solid rgba(212,175,55,0.75); border-radius: 999px; padding: 6px 14px; cursor: pointer; backdrop-filter: blur(6px); box-shadow: 0 2px 10px rgba(107,78,18,0.12); transition: color .25s ease, border-color .25s ease, background .25s ease, opacity .25s ease; }
@@ -179,8 +179,8 @@
       display: flex; flex-direction: column; gap: 4px;
       color: rgba(255, 233, 168, 0.86); text-shadow: 0 2px 10px rgba(0,0,0,.6);
     }
-    .aw-caption b { font-size: 15px; font-weight: 400; letter-spacing: 3px; }
-    .aw-caption span { font-size: 11px; letter-spacing: 1.6px; color: rgba(255, 236, 200, 0.52); }
+    .aw-caption b { font-size: 16px; font-weight: 400; letter-spacing: 3px; }
+    .aw-caption span { font-size: 12px; letter-spacing: 1.7px; color: rgba(255, 236, 200, 0.6); }
     .aw-close {
       position: absolute; right: 14px; top: 14px; z-index: 40;
       width: 30px; height: 30px; display: grid; place-items: center;
@@ -368,6 +368,7 @@
     import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
     import { DRACOLoader } from "three/addons/loaders/DRACOLoader.js";
     import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+    import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
     import { t, getLang } from "/src/lang.ts";
     import { LENS_ARTS, mountArtifactLens } from "/src/patternLens.ts";
     import { mountArtifactGuide } from "/src/artifactGuide.ts";
@@ -760,7 +761,6 @@
     let guideShift = 0;
     // 浮层实例与其锚点（提前声明，animate 循环里要用）
     let guide = null;
-    let guideAnchors = [];
     let guideCenter = null;
     const guideHistory = [];
     // 金色线稿层（Canvas 2D · 与浮层/标注双向联动）
@@ -781,6 +781,9 @@
     const renderer = new THREE.WebGLRenderer({ antialias: true });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
+    // 电影化调色：高光不再一刀切死，暗部保留层次
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.2;
     renderer.setClearColor(new THREE.Color("#efe3c4"), 1);
     container.appendChild(renderer.domElement);
     renderer.domElement.style.width = "100%";
@@ -793,6 +796,12 @@
     const BG_PAPER = new THREE.Color("#efe3c4");
     const BG_DARK = new THREE.Color("#12100c");
 
+    // 环境反射：青铜 / 瓷釉基本都是金属-粗糙材质，没有环境贴图时金属会把光"吃掉"显得发黑，
+    // 这里用 RoomEnvironment 烘一张 IBL，暗部与高光都靠它撑住
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const envRT = pmrem.fromScene(new RoomEnvironment(renderer), 0.04);
+    scene.environment = envRT.texture;
+
     const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 200);
     camera.position.set(0, 1.6, 7.2);
 
@@ -804,14 +813,25 @@
     controls.enablePan = false;
     controls.minDistance = 3.2;
     controls.maxDistance = 16;
+    // 用户自己动过视角后，容器尺寸变化时不再强行把他拉回自适应距离
+    controls.addEventListener("start", () => {
+      userAdjustedView = true;
+    });
 
-    // 灯光
-    const hemi = new THREE.HemisphereLight("#fff3e0", "#7a5f33", 1.15);
-    const key = new THREE.DirectionalLight("#ffe9c4", 2.4);
-    key.position.set(4, 6, 5);
+    // 灯光：环境光打底（暗部有细节）+ 斜上方主光 + 正面补光 + 背后轮廓光
+    // 数值按深色模态框调过，纸色预览页同样不会过曝（有 ACES 压高光）
+    const ambient = new THREE.AmbientLight("#ffffff", 1.5);
+    const hemi = new THREE.HemisphereLight("#fff3e0", "#7a5f33", 0.35);
+    const key = new THREE.DirectionalLight("#fff4dd", 2.0);
+    key.position.set(5, 10, 7);
     const fill = new THREE.DirectionalLight("#ffffff", 1.0);
-    fill.position.set(-4, 2, -5);
-    scene.add(hemi, key, fill);
+    fill.position.set(0, 0, 10);
+    const rim = new THREE.DirectionalLight("#ffe9c4", 0.85);
+    rim.position.set(-6, 4, -8);
+    scene.add(ambient, hemi, key, fill, rim);
+
+    // 调试入口：控制台可查相机/包围盒，方便校锚点与自适应距离
+    window.__viewer = { THREE, scene, camera, controls, renderer };
 
     // 阴影地面
     const groundShadow = new THREE.Mesh(
@@ -828,6 +848,108 @@
     dracoLoader.setDecoderPath("/echo/draco/");
     gltfLoader.setDRACOLoader(dracoLoader);
 
+    // ===== 自动居中 / 自适应放大 =====
+    let currentModel = null;
+    let modelHeight = 0;
+    let fitPoints = null; // 采样顶点（世界坐标），用来按"真实轮廓"算相机距离
+    let userAdjustedView = false; // 用户手动缩放过，就不再自动改距离
+
+    // 采样模型顶点（最多 ~2500 个），后面按这些点的投影范围拟合画面
+    function collectFitPoints(model) {
+      const pts = [];
+      model.updateMatrixWorld(true);
+      let total = 0;
+      model.traverse((obj) => {
+        const attr = obj.isMesh ? obj.geometry?.attributes?.position : null;
+        if (attr) total += attr.count;
+      });
+      const step = Math.max(1, Math.ceil(total / 2500));
+      const v = new THREE.Vector3();
+      model.traverse((obj) => {
+        const attr = obj.isMesh ? obj.geometry?.attributes?.position : null;
+        if (!attr) return;
+        for (let i = 0; i < attr.count; i += step) {
+          v.fromBufferAttribute(attr, i).applyMatrix4(obj.matrixWorld);
+          pts.push(v.clone());
+        }
+      });
+      return pts;
+    }
+
+    // 把模型摆到原点：包围盒中心对齐 x/z，器底贴地，最长边统一到 3.4 个单位
+    function normalizeModel(model) {
+      model.position.set(0, 0, 0);
+      model.rotation.set(0, 0, 0);
+      model.scale.setScalar(1);
+      model.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(model);
+      const size = box.getSize(new THREE.Vector3());
+      const center = box.getCenter(new THREE.Vector3());
+      const maxDim = Math.max(size.x, size.y, size.z) || 1;
+      const scale = 3.4 / maxDim;
+      model.scale.setScalar(scale);
+      model.position.set(-center.x * scale, -box.min.y * scale, -center.z * scale);
+      model.updateMatrixWorld(true);
+
+      const fitted = new THREE.Box3().setFromObject(model);
+      const fittedSize = fitted.getSize(new THREE.Vector3());
+      modelHeight = fittedSize.y;
+      groundShadow.position.y = 0.002;
+      groundShadow.scale.setScalar(Math.max(0.7, Math.max(fittedSize.x, fittedSize.z) * 0.62));
+      // 调试用：控制台可直接看真实尺寸，方便校锚点
+      window.__modelBox = { size: fittedSize.toArray(), center: fitted.getCenter(new THREE.Vector3()).toArray() };
+      return fitted;
+    }
+
+    // 按"真实轮廓"把相机拉到刚好充满容器：把采样顶点投到 NDC 反复校准距离。
+    // 比拿包围盒 8 个角算更贴，四方尊这种四角出羊的器型不会被虚胖的包围盒顶远。
+    function fitCameraDistance(force = false) {
+      if (!currentModel) return;
+      if (!force && userAdjustedView) return;
+      const host = stageEl();
+      if (host.clientWidth < 8 || host.clientHeight < 8) return;
+      camera.aspect = host.clientWidth / host.clientHeight;
+      const box = new THREE.Box3().setFromObject(currentModel);
+      const size = box.getSize(new THREE.Vector3());
+      const center = box.getCenter(new THREE.Vector3());
+      if (!fitPoints || !fitPoints.length) fitPoints = collectFitPoints(currentModel);
+
+      const dirV = camera.position.clone().sub(controls.target);
+      if (dirV.lengthSq() < 1e-6) dirV.set(0.12, 0.26, 1);
+      dirV.normalize();
+
+      const target = center.clone();
+      const FIT = 0.8; // 画面里占 80%，留出器形呼吸与标注空间
+      const probe = new THREE.Vector3();
+      let dist = Math.max(2.6, size.length());
+      for (let k = 0; k < 12; k += 1) {
+        camera.position.copy(target).addScaledVector(dirV, dist);
+        camera.lookAt(target);
+        camera.updateMatrixWorld(true);
+        camera.updateProjectionMatrix();
+        let maxAbs = 0;
+        for (const c of fitPoints) {
+          probe.copy(c).project(camera);
+          if (probe.z < -1 || probe.z > 1) continue;
+          maxAbs = Math.max(maxAbs, Math.abs(probe.x), Math.abs(probe.y));
+        }
+        if (!isFinite(maxAbs) || maxAbs <= 1e-4) break;
+        const need = maxAbs / FIT;
+        if (Math.abs(need - 1) <= 0.015) break;
+        dist *= need;
+      }
+
+      controls.target.copy(target);
+      camera.position.copy(target).addScaledVector(dirV, dist);
+      camera.lookAt(target);
+      controls.minDistance = Math.max(1.6, dist * 0.5);
+      controls.maxDistance = dist * 2.6;
+      camera.near = Math.max(0.05, dist * 0.02);
+      camera.far = dist * 20;
+      camera.updateProjectionMatrix();
+      controls.update();
+    }
+
     function resize() {
       const host = stageEl();
       const width = Math.max(1, host.clientWidth);
@@ -838,6 +960,10 @@
       if (guideShift > 0 && !modalOpen) camera.setViewOffset(width, height, guideShift, 0, width, height);
       else camera.clearViewOffset();
       camera.updateProjectionMatrix();
+      // 容器尺寸一变（进出模态框、窗口缩放、左栏比例变化）就重算一次充满画面所需的距离
+      fitCameraDistance(false);
+      // 2D 线稿 Canvas 与 3D 画布共用一个宿主，尺寸一起跟着走
+      pOutline?.resize();
     }
 
     // ===== 模态框开合 =====
@@ -872,10 +998,20 @@
       pOutline?.setStage(awStage);
       moveCloseIntoGuide(true);
       guideShift = 0;
+      // 左栏比预览区更瘦更高，必须重新按左栏尺寸拉近，不然文物又小又偏
+      userAdjustedView = false;
+      // 焦点落到关闭按钮时浏览器可能把面板滚下去一截，导致 3D 区被顶出画面
+      awPanel.scrollTop = 0;
       resize();
+      fitCameraDistance(true);
       guide.open(mode || "pattern");
       // 左侧先入场，右侧面板随后滑入
-      window.setTimeout(() => pOutline?.resize(), 60);
+      window.setTimeout(() => {
+        awPanel.scrollTop = 0;
+        resize();
+        pOutline?.resize();
+        fitCameraDistance(true);
+      }, 60);
     }
 
     function closeModal() {
@@ -893,10 +1029,17 @@
       renderer.setClearColor(BG_PAPER, 1);
       groundShadow.material.opacity = 0.16;
       pOutline?.setStage(container);
+      userAdjustedView = false;
       resize();
+      fitCameraDistance(true);
     }
 
     awClose.addEventListener("click", closeModal);
+    // 面板被浏览器/脚本意外滚动时（移到关闭按钮、浮层 open 时 scrollIntoView），立刻拉回顶部，
+    // 否则移动端 3D 区会被顶出画面，文物看着像被裁掉
+    awPanel.addEventListener("scroll", () => {
+      if (modalOpen && awPanel.scrollTop !== 0) awPanel.scrollTop = 0;
+    });
     awModal.addEventListener("click", (ev) => {
       if (ev.target === awModal) closeModal(); // 点遮罩关闭，点面板内不关
     });
@@ -931,21 +1074,25 @@
       ro.observe(awStage);
     }
 
-    function fitModelToView(model) {
-      const box = new THREE.Box3().setFromObject(model);
-      const size = box.getSize(new THREE.Vector3());
-      const center = box.getCenter(new THREE.Vector3());
-      const maxDim = Math.max(size.x, size.y, size.z) || 1;
-      const target = 3.4;
-      const scale = target / maxDim;
-      model.scale.multiplyScalar(scale);
-      model.position.x -= center.x * scale;
-      model.position.z -= center.z * scale;
-      model.position.y -= box.min.y * scale;
+    // 材质校正：给所有 PBR 材质挂上环境反射强度，金属件才不会发黑
+    function tuneMaterials(model) {
+      model.traverse((obj) => {
+        if (!obj.isMesh || !obj.material) return;
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        mats.forEach((mat) => {
+          if (!mat) return;
+          if ("envMapIntensity" in mat) mat.envMapIntensity = 1.6;
+          if (mat.isMeshStandardMaterial) {
+            // 导出时常被写成"纯金属"，在深色展厅里只剩一层暗色反光，压一点金属度、留高光
+            if (mat.metalness > 0.9) mat.metalness = 0.85;
+            if (mat.roughness >= 0.9) mat.roughness = 0.82;
+          }
+          mat.needsUpdate = true;
+        });
+      });
     }
 
     // 加载模型
-    let currentModel = null;
     async function loadModel() {
       try {
         const gltf = await gltfLoader.loadAsync(art.model);
@@ -953,11 +1100,15 @@
           scene.remove(currentModel);
         }
         currentModel = gltf.scene;
-        fitModelToView(currentModel);
+        tuneMaterials(currentModel);
+        normalizeModel(currentModel);
+        fitPoints = collectFitPoints(currentModel);
         scene.add(currentModel);
-        camera.position.set(0, 1.6, 7.2);
-        controls.target.set(0, 1.2, 0);
-        controls.update();
+        // 复位的相机方向：略高一点俯看，剩下的距离交给 fitCameraDistance 算
+        controls.target.set(0, modelHeight / 2, 0);
+        camera.position.set(0.15, modelHeight * 0.55, modelHeight * 1.6 + 1);
+        userAdjustedView = false;
+        fitCameraDistance(true);
         loading.style.display = "none";
         // 纹饰讲解 + 问答浮层（3D 锚点）
         setupGuide(currentModel);
@@ -1147,7 +1298,6 @@
     function setupGuide(model) {
       guide?.destroy();
       guide = null;
-      guideAnchors = [];
       guideCenter = null;
       const spots = buildGuideSpots(id);
       if (!spots.length) return;
@@ -1156,26 +1306,56 @@
       const size = box.getSize(new THREE.Vector3());
       const center = box.getCenter(new THREE.Vector3());
       guideCenter = center.clone();
-      // pos 是包围盒归一化坐标，glb 的包围盒略大于肉眼所见器身（含底座余量），
-      // 这里把锚点向器身收一点，保证标注贴住釉面/铜面而不是飘在空气里
-      const KX = 0.55;
-      const KY = 0.55;
-      const KZ = 0.45;
-      guideAnchors = spots.map(
-        (s) =>
-          new THREE.Vector3(
-            center.x + (size.x * s.pos[0] * KX) / 2,
-            center.y + (size.y * s.pos[1] * KY) / 2,
-            center.z + (size.z * s.pos[2] * KZ) / 2
-          )
-      );
+      const maxDim = Math.max(size.x, size.y, size.z) || 1;
+      // 调试用：控制台打印模型包围盒，便于按真实尺寸校锚点
+      console.info("[gallery] model box", { size: size.toArray(), center: center.toArray() });
+
+      // pos 是包围盒归一化比例（-1~1）。先换算成包围盒里的目标点，再把它"吸"到最近的
+      // 真实顶点上（网格表面），得到的才是器表锚点。比按比例拍脑袋收系数准得多：
+      // 标注点与金色线稿一定落在铜面/釉面上，不会飘在空气里，也不会陷进器腹。
+      model.updateMatrixWorld(true);
+      const probe = new THREE.Vector3();
+      const nearestV = new THREE.Vector3();
+      function nearestOnModel(point) {
+        let bestD = Infinity;
+        let found = false;
+        model.traverse((obj) => {
+          const geo = obj.isMesh ? obj.geometry : null;
+          const attr = geo?.attributes?.position;
+          if (!attr) return;
+          const step = attr.count > 150000 ? 3 : attr.count > 60000 ? 2 : 1;
+          for (let i = 0; i < attr.count; i += step) {
+            probe.fromBufferAttribute(attr, i).applyMatrix4(obj.matrixWorld);
+            const d = probe.distanceToSquared(point);
+            if (d < bestD) {
+              bestD = d;
+              nearestV.copy(probe);
+              found = true;
+            }
+          }
+        });
+        return found ? nearestV.clone() : null;
+      }
+      const localAnchors = spots.map((s) => {
+        const nx = Number(s.pos?.[0] ?? 0);
+        const ny = Number(s.pos?.[1] ?? 0);
+        const nz = Number(s.pos?.[2] ?? 1);
+        const target = new THREE.Vector3(
+          center.x + (size.x * nx) / 2,
+          center.y + (size.y * ny) / 2,
+          center.z + (size.z * nz) / 2
+        );
+        const snapped = nearestOnModel(target) || target;
+        return model.worldToLocal(snapped);
+      });
 
       const tmpV = new THREE.Vector3();
       const camV = new THREE.Vector3();
+      const worldAnchor = new THREE.Vector3();
+      const camDirV = new THREE.Vector3();
+      const anchorDirV = new THREE.Vector3();
 
-      // 金色线稿层：锚点从世界坐标反算回模型局部坐标，线稿随旋转/缩放锚定在器表
-      model.updateMatrixWorld(true);
-      const localAnchors = guideAnchors.map((v) => model.worldToLocal(v.clone()));
+      // 金色线稿层：直接用上面的局部坐标锚点，线稿随旋转/缩放锚定在器表
       outlineSpots = spots.map((s, i) => ({
         name: s.name,
         description: s.desc,
@@ -1208,19 +1388,20 @@
         },
         spots,
         screenOf: (i) => {
-          const anchor = guideAnchors[i];
-          if (!anchor || !guideCenter) return null;
-          const ndc = tmpV.copy(anchor).project(camera);
-          // 背面的点不再显示（用「器心 → 锚点」与「器心 → 相机」的夹角判断）
-          const facing = camV
-            .subVectors(anchor, guideCenter)
-            .normalize()
-            .dot(new THREE.Vector3().subVectors(camera.position, guideCenter).normalize());
+          const local = localAnchors[i];
+          if (!local || !guideCenter) return null;
+          // 局部锚点 → 世界坐标（模型世界矩阵），再 project(camera) → NDC → 屏幕像素
+          worldAnchor.copy(local).applyMatrix4(model.matrixWorld);
+          const ndc = tmpV.copy(worldAnchor).project(camera);
+          // 背面的点不再显示（「器心 → 锚点」与「锚点 → 相机」的点积）
+          anchorDirV.subVectors(worldAnchor, guideCenter).normalize();
+          camDirV.subVectors(camera.position, worldAnchor).normalize();
+          const facing = anchorDirV.dot(camDirV);
           const host = stageEl();
           return {
             x: (ndc.x * 0.5 + 0.5) * host.clientWidth,
             y: (-ndc.y * 0.5 + 0.5) * host.clientHeight,
-            visible: facing > 0.06 && ndc.z < 1,
+            visible: facing > -0.02 && ndc.z > -1 && ndc.z < 1,
           };
         },
         ask: askArtifact,

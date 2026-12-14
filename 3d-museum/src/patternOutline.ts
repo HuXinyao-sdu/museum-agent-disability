@@ -430,12 +430,23 @@ export function mountPatternOutline(opts: OutlineOptions): OutlineHandle {
 
   function resize() {
     dpr = Math.min(window.devicePixelRatio || 1, 2.5);
-    cw = Math.max(1, host.clientWidth);
-    ch = Math.max(1, host.clientHeight);
+    // 以 Canvas 自身在页面上的实际盒子为准：它和 3D 画布是同宽同高（inset:0）的兄弟，
+    // 这样即使宿主有 border/padding 也不会算出偏差
+    const rect = canvas.getBoundingClientRect();
+    cw = Math.max(1, Math.round(rect.width || host.clientWidth || 1));
+    ch = Math.max(1, Math.round(rect.height || host.clientHeight || 1));
     canvas.width = Math.round(cw * dpr);
     canvas.height = Math.round(ch * dpr);
     if (ctx) ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     lastKey = "";
+  }
+
+  /** 每帧核对一次盒子，防止 CSS / 动画改了尺寸而 ResizeObserver 还没触发 */
+  function syncSize() {
+    const rect = canvas.getBoundingClientRect();
+    const w = rect.width;
+    const h = rect.height;
+    if (w > 0 && h > 0 && (Math.abs(w - cw) > 0.6 || Math.abs(h - ch) > 0.6)) resize();
   }
 
   function themeFill(): string {
@@ -450,6 +461,7 @@ export function mountPatternOutline(opts: OutlineOptions): OutlineHandle {
   /** 每帧绘制；返回是否有动画在跑 */
   function draw(): boolean {
     if (!ctx) return false;
+    syncSize();
     const model = opts.getModel();
     ctx.clearRect(0, 0, cw, ch);
     if (!model || !spots.length) return false;
@@ -508,13 +520,20 @@ export function mountPatternOutline(opts: OutlineOptions): OutlineHandle {
       const alpha = targetAlpha * Math.min(1, s.progress * 1.4);
       if (alpha <= 0.01) continue;
 
+      // 统一用 translate(x,y) + scale(scale) 落到投影点：坐标只算一次，线宽/虚线再按 scale 反算，
+      // 保证锚点、线稿与 3D 画布始终严丝合缝
+      const lw = (isActive ? 2 : 1.6) / scale;
+      const lwHi = 0.9 / scale;
+
       // 半透明暖色垫底，"被点亮"的观感
       ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(scale, scale);
       ctx.globalAlpha = alpha * 0.9;
       ctx.beginPath();
       for (const line of s.polylines) {
-        ctx.moveTo(x + line[0].x * scale, y + line[0].y * scale);
-        for (let i = 1; i < line.length; i += 1) ctx.lineTo(x + line[i].x * scale, y + line[i].y * scale);
+        ctx.moveTo(line[0].x, line[0].y);
+        for (let i = 1; i < line.length; i += 1) ctx.lineTo(line[i].x, line[i].y);
       }
       ctx.fillStyle = themeFill();
       ctx.fill();
@@ -522,23 +541,26 @@ export function mountPatternOutline(opts: OutlineOptions): OutlineHandle {
 
       // 金色描边 + 发光，带 dash 生长
       ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(scale, scale);
       ctx.globalAlpha = alpha;
       ctx.strokeStyle = GOLD;
-      ctx.lineWidth = isActive ? 2 : 1.6;
+      ctx.lineWidth = lw;
       ctx.lineJoin = "round";
       ctx.lineCap = "round";
       ctx.shadowColor = GOLD;
       ctx.shadowBlur = isActive ? 10 : 6;
       for (let li = 0; li < s.polylines.length; li += 1) {
         const line = s.polylines[li];
-        const lenPx = s.lengths[li] * scale;
+        const lenLocal = s.lengths[li];
+        const lenPx = lenLocal * scale;
         if (lenPx < 2) continue;
         const p = EASE_OUT(Math.min(1, s.progress));
-        ctx.setLineDash([lenPx, lenPx]);
-        ctx.lineDashOffset = lenPx * (1 - p);
+        ctx.setLineDash([lenLocal, lenLocal]);
+        ctx.lineDashOffset = lenLocal * (1 - p);
         ctx.beginPath();
-        ctx.moveTo(x + line[0].x * scale, y + line[0].y * scale);
-        for (let i = 1; i < line.length; i += 1) ctx.lineTo(x + line[i].x * scale, y + line[i].y * scale);
+        ctx.moveTo(line[0].x, line[0].y);
+        for (let i = 1; i < line.length; i += 1) ctx.lineTo(line[i].x, line[i].y);
         ctx.stroke();
         // 高光细线，叠一道更亮的窄描边
         if (isActive && p > 0.98) {
@@ -546,7 +568,7 @@ export function mountPatternOutline(opts: OutlineOptions): OutlineHandle {
           ctx.shadowBlur = 0;
           ctx.strokeStyle = GOLD_HI;
           ctx.globalAlpha = alpha * 0.5;
-          ctx.lineWidth = 0.9;
+          ctx.lineWidth = lwHi;
           ctx.setLineDash([]);
           ctx.stroke();
           ctx.restore();
