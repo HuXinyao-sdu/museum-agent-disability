@@ -1619,8 +1619,25 @@ h1 {
   inset: 0;
   z-index: 6;
   overflow: hidden;
-  background: #05070a;
+  /* 墨绿绢底：中心略亮、四周压深，上面再叠一层极淡绢纹 */
+  background:
+    radial-gradient(ellipse 74% 66% at 50% 46%, rgba(122, 146, 146, 0.62) 0%, rgba(62, 82, 86, 0.94) 56%, #2d3d41 100%),
+    linear-gradient(180deg, #405257 0%, #2f3f43 100%);
   animation: film-in 0.6s ease both;
+  font-family: "Songti SC", "STSong", "Noto Serif SC", serif;
+}
+
+.film-player::after {
+  /* 绢面细纹，避免大面积平涂显得廉价 */
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.16;
+  background-image:
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.05) 0 1px, transparent 1px 3px),
+    repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.08) 0 1px, transparent 1px 4px);
+  mix-blend-mode: overlay;
 }
 
 @keyframes film-in {
@@ -1628,12 +1645,70 @@ h1 {
   to { opacity: 1; transform: scale(1); }
 }
 
+/* 左侧极淡的竖排片名，当底色纹样用 */
+.film-paper {
+  position: absolute;
+  left: 1.2%;
+  top: 50%;
+  transform: translateY(-50%);
+  writing-mode: vertical-rl;
+  font-size: clamp(40px, 6vw, 96px);
+  letter-spacing: 0.34em;
+  color: rgba(226, 236, 235, 0.05);
+  pointer-events: none;
+  user-select: none;
+  font-weight: 700;
+  z-index: 1;
+}
+
+/* 画框：金线双框，四角做小切角，和设计稿一致 */
+.film-frame {
+  position: absolute;
+  left: 6.2%;
+  right: 6.2%;
+  top: 12.5%;
+  bottom: 12.5%;
+  background: #04060a;
+  border: 1px solid rgba(201, 169, 97, 0.62);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.5);
+  overflow: hidden;
+  z-index: 2;
+}
+
+.film-frame::before {
+  content: "";
+  position: absolute;
+  inset: 5px;
+  border: 1px solid rgba(201, 169, 97, 0.26);
+  pointer-events: none;
+  z-index: 4;
+}
+
+.film-frame::after {
+  /* 四角的小直角短线，做出画框卡榫的感觉 */
+  content: "";
+  position: absolute;
+  inset: -1px;
+  pointer-events: none;
+  z-index: 5;
+  background:
+    linear-gradient(#c9a961, #c9a961) left top / 14px 1px no-repeat,
+    linear-gradient(#c9a961, #c9a961) left top / 1px 14px no-repeat,
+    linear-gradient(#c9a961, #c9a961) right top / 14px 1px no-repeat,
+    linear-gradient(#c9a961, #c9a961) right top / 1px 14px no-repeat,
+    linear-gradient(#c9a961, #c9a961) left bottom / 14px 1px no-repeat,
+    linear-gradient(#c9a961, #c9a961) left bottom / 1px 14px no-repeat,
+    linear-gradient(#c9a961, #c9a961) right bottom / 14px 1px no-repeat,
+    linear-gradient(#c9a961, #c9a961) right bottom / 1px 14px no-repeat;
+  opacity: 0.8;
+}
+
 .film-video {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
   opacity: 0;
   transition: opacity 0.45s ease;
   filter: saturate(1.02) contrast(1.03);
@@ -1645,41 +1720,71 @@ h1 {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background:
-    radial-gradient(ellipse 78% 68% at 50% 46%, transparent 52%, rgba(0, 0, 0, 0.42) 100%),
-    linear-gradient(180deg, rgba(0, 0, 0, 0.34) 0%, transparent 22%, transparent 66%, rgba(0, 0, 0, 0.62) 100%);
+  background: radial-gradient(ellipse 82% 74% at 50% 48%, transparent 58%, rgba(0, 0, 0, 0.38) 100%);
 }
 
-.film-head {
+/* —— 左上「返回」：卷轴式小匾 —— */
+.film-back {
   position: absolute;
-  left: 4.2%;
-  top: 5.2%;
+  left: 6.2%;
+  top: 4.4%;
+  z-index: 5;
+  min-width: 84px;
+  padding: 7px 14px;
+  background: rgba(24, 36, 38, 0.42);
+  border: 1px solid rgba(201, 169, 97, 0.72);
+  color: #e9dcc0;
+  font-family: inherit;
+  font-size: clamp(11px, 1.05vw, 13px);
+  letter-spacing: 0.22em;
+  text-align: center;
+  cursor: pointer;
+  transition: background 0.25s ease, border-color 0.25s ease, color 0.25s ease;
+  outline: 1px solid rgba(201, 169, 97, 0.34);
+  outline-offset: 3px;
+}
+
+.film-back:hover {
+  background: rgba(201, 169, 97, 0.16);
+  border-color: #d8b876;
+  color: #fff6e2;
+}
+
+.film-back span { display: inline-block; }
+
+/* —— 右上片名：中文 + 罗马字，下方一道细线 —— */
+.film-brand {
+  position: absolute;
+  right: 6.2%;
+  top: 4.2%;
+  z-index: 5;
   display: grid;
-  gap: 2px;
+  justify-items: end;
+  gap: 3px;
+  color: #f2e8d2;
   pointer-events: none;
-  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.65);
 }
 
-.film-title {
-  font-family: "Songti SC", "STSong", "Noto Serif SC", serif;
-  font-size: clamp(13px, 2.1vw, 19px);
-  letter-spacing: 0.24em;
-  color: #f4e7cf;
+.film-brand-cn {
+  font-size: clamp(14px, 1.7vw, 22px);
+  letter-spacing: 0.3em;
+  padding-bottom: 6px;
+  border-bottom: 1px solid rgba(201, 169, 97, 0.55);
 }
 
-.film-meta {
-  font-size: clamp(9px, 1.15vw, 11.5px);
-  letter-spacing: 0.12em;
-  color: rgba(228, 213, 190, 0.72);
+.film-brand-en {
+  font-family: "Times New Roman", "Songti SC", serif;
+  font-size: clamp(8px, 0.85vw, 10.5px);
+  letter-spacing: 0.42em;
+  color: rgba(226, 213, 187, 0.66);
 }
 
 .film-caption {
   position: absolute;
   left: 8%;
   right: 8%;
-  bottom: 12.5%;
+  bottom: 12%;
   text-align: center;
-  font-family: "Songti SC", "STSong", "Noto Serif SC", serif;
   font-size: clamp(11.5px, 1.75vw, 16px);
   line-height: 1.7;
   letter-spacing: 0.1em;
@@ -1688,59 +1793,74 @@ h1 {
   opacity: 1;
   transition: opacity 0.7s ease;
   pointer-events: none;
+  z-index: 3;
 }
 
 .film-caption.out { opacity: 0; }
 
-.film-foot {
+/* —— 底部进度：一条白色极细线 + 白色圆点，没有多余控件 —— */
+.film-track {
   position: absolute;
-  left: 4.2%;
-  right: 4.2%;
-  bottom: 5.2%;
+  left: 3.2%;
+  right: 3.2%;
+  bottom: 4.6%;
+  height: 12px;
+  z-index: 3;
+  pointer-events: none;
+}
+
+.film-track-line,
+.film-track-fill {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  height: 1px;
+  transform: translateY(-50%);
+  border-radius: 1px;
+}
+
+.film-track-line {
+  right: 0;
+  background: rgba(255, 255, 255, 0.34);
+}
+
+.film-track-fill {
+  width: 0;
+  background: rgba(255, 255, 255, 0.96);
+  box-shadow: 0 0 6px rgba(255, 255, 255, 0.5);
+  transition: width 0.25s linear;
+}
+
+.film-knob {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: 9px;
+  height: 9px;
+  margin-left: -4.5px;
+  border-radius: 50%;
+  background: #fff;
+  transform: translateY(-50%);
+  box-shadow: 0 0 8px rgba(255, 255, 255, 0.75), 0 0 0 1px rgba(0, 0, 0, 0.18);
+  transition: left 0.25s linear;
+}
+
+/* 画框外右下：时长与声音、全屏，做得很轻，不抢画面 */
+.film-tools {
+  position: absolute;
+  right: 6.2%;
+  bottom: 4.2%;
+  z-index: 5;
   display: flex;
   align-items: center;
-  gap: 10px;
-}
-
-.film-progress {
-  flex: 1;
-  height: 2px;
-  background: rgba(255, 244, 224, 0.22);
-  border-radius: 2px;
-  overflow: hidden;
-}
-
-.film-progress b {
-  display: block;
-  height: 100%;
-  width: 0;
-  background: linear-gradient(90deg, #d8b26a, #f3e2bd);
-  transition: width 0.25s linear;
+  gap: 8px;
+  color: rgba(226, 213, 187, 0.62);
 }
 
 .film-count {
   font-size: 10.5px;
-  letter-spacing: 0.1em;
-  color: rgba(240, 226, 202, 0.7);
+  letter-spacing: 0.12em;
   font-variant-numeric: tabular-nums;
-}
-
-.film-close {
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  border: 1px solid rgba(240, 226, 202, 0.32);
-  background: rgba(12, 14, 18, 0.42);
-  color: rgba(246, 235, 216, 0.86);
-  font-size: 10px;
-  line-height: 1;
-  cursor: pointer;
-  transition: background 0.2s ease, border-color 0.2s ease;
-}
-
-.film-close:hover {
-  background: rgba(216, 178, 106, 0.28);
-  border-color: rgba(216, 178, 106, 0.7);
 }
 
 .film-hit {
@@ -1749,11 +1869,12 @@ h1 {
   cursor: pointer;
 }
 
-.film-player.ended .film-foot::after {
+.film-player.ended .film-tools::before {
   content: "点击画面重播";
-  margin-left: 6px;
+  margin-right: 4px;
   font-size: 10.5px;
-  color: rgba(240, 226, 202, 0.6);
+  letter-spacing: 0.08em;
+  color: rgba(226, 213, 187, 0.66);
 }
 
 .film-launch {
@@ -1788,19 +1909,18 @@ h1 {
   transform: translateY(-1px);
 }
 
-/* 浏览器原生全屏：铺满屏幕，字幕按视口缩放 */
+/* 浏览器原生全屏：画框按视口重算，字幕与进度跟着放大 */
 .film-player:fullscreen {
   width: 100vw;
   height: 100vh;
-  background: #000;
+  background: #1d272b;
 }
 
-.film-player:fullscreen .film-title {
-  font-size: clamp(18px, 2vw, 30px);
-}
-
-.film-player:fullscreen .film-meta {
-  font-size: clamp(11px, 1vw, 15px);
+.film-player:fullscreen .film-frame {
+  left: 5%;
+  right: 5%;
+  top: 9%;
+  bottom: 9%;
 }
 
 .film-player:fullscreen .film-caption {
@@ -1810,8 +1930,13 @@ h1 {
   letter-spacing: 0.14em;
 }
 
-.film-player:fullscreen .film-foot {
-  bottom: 3.6%;
+.film-player:fullscreen .film-back,
+.film-player:fullscreen .film-brand {
+  top: 2.6%;
+}
+
+.film-player:fullscreen .film-tools {
+  bottom: 2.4%;
 }
 
 .film-player:fullscreen .film-icon {
@@ -1836,9 +1961,10 @@ h1 {
   max-height: 78vh;
 }
 
-.film-player .film-head,
-.film-player .film-foot {
-  z-index: 3;
+.film-player .film-back,
+.film-player .film-brand,
+.film-player .film-tools {
+  z-index: 5;
 }
 
 .film-hit {

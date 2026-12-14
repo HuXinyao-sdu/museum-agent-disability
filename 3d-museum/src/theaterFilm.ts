@@ -26,6 +26,8 @@ export type FilmFull = {
 export type Film = {
   id: string;
   title: string;
+  /** 片名罗马字（图二右上角那行小字），没有就不显示 */
+  roman?: string;
   artifactName: string;
   era: string;
   character?: { name: string; img?: string; role?: string };
@@ -63,6 +65,15 @@ function shotUrl(file: string) {
   return `${BASE}${file}`;
 }
 
+/** 白色极细进度线：填充段 + 白色圆点，一起按百分比走 */
+function setProgress(root: HTMLElement, pct: number) {
+  const p = Math.max(0, Math.min(100, Number.isFinite(pct) ? pct : 0));
+  const bar = root.querySelector<HTMLElement>('[data-role="bar"]');
+  const knob = root.querySelector<HTMLElement>('[data-role="knob"]');
+  if (bar) bar.style.width = `${p}%`;
+  if (knob) knob.style.left = `${p}%`;
+}
+
 export type FilmPlayerHandle = {
   el: HTMLDivElement;
   play: () => void;
@@ -75,27 +86,37 @@ export function createFilmPlayer(film: Film, opts: { onClose?: () => void } = {}
   return createShotPlayer(film, opts);
 }
 
+// 播放器骨架：墨绿底 + 金线画框（对齐设计稿「礼乐颂歌」那一版）
+// 画框里只放画面、字幕和一条白色极细进度线；返回与片名都在画框外
 function playerMarkup(film: Film, opts: { doubled: boolean; countText: string }) {
   const videos = opts.doubled
     ? `<video class="film-video layer a" playsinline preload="auto" muted disablepictureinpicture></video>
        <video class="film-video layer b" playsinline preload="auto" muted disablepictureinpicture></video>`
     : `<video class="film-video layer a" playsinline preload="auto" muted disablepictureinpicture></video>`;
+  const roman = film.roman ? `<span class="film-brand-en">${escapeHtml(film.roman)}</span>` : "";
   return `
-    ${videos}
-    <div class="film-vignette"></div>
-    <div class="film-head">
-      <span class="film-title">${escapeHtml(film.title)}</span>
-      <span class="film-meta">${escapeHtml(film.artifactName)} · ${escapeHtml(film.era)}</span>
+    <div class="film-paper" aria-hidden="true"><span>${escapeHtml(film.title)}</span></div>
+    <div class="film-frame">
+      ${videos}
+      <div class="film-vignette"></div>
+      <div class="film-caption" data-role="caption"></div>
+      <div class="film-track" data-role="track">
+        <i class="film-track-line"></i>
+        <b class="film-track-fill" data-role="bar"></b>
+        <span class="film-knob" data-role="knob"></span>
+      </div>
+      <div class="film-hit" data-role="hit" title="点击暂停/继续"></div>
     </div>
-    <div class="film-caption" data-role="caption"></div>
-    <div class="film-foot">
-      <i class="film-progress"><b data-role="bar"></b></i>
+    <button class="film-back" type="button" data-role="close" title="退出影片（Esc）"><span>返回</span></button>
+    <div class="film-brand">
+      <span class="film-brand-cn">${escapeHtml(film.title)}</span>
+      ${roman}
+    </div>
+    <div class="film-tools">
       <span class="film-count" data-role="count">${escapeHtml(opts.countText)}</span>
       <button class="film-icon" type="button" data-role="sound" title="旁白声音开/关">🔊</button>
       <button class="film-icon" type="button" data-role="full" title="全屏观看（Esc 退出）">⛶</button>
-      <button class="film-icon" type="button" data-role="close" title="退出影片">✕</button>
     </div>
-    <div class="film-hit" data-role="hit" title="点击暂停/继续"></div>
   `;
 }
 
@@ -195,7 +216,6 @@ function createSinglePlayer(
 
   const video = el.querySelector<HTMLVideoElement>(".film-video")!;
   const caption = el.querySelector<HTMLDivElement>('[data-role="caption"]')!;
-  const bar = el.querySelector<HTMLElement>('[data-role="bar"]')!;
   const hit = el.querySelector<HTMLElement>('[data-role="hit"]')!;
   const fullBtn = el.querySelector<HTMLButtonElement>('[data-role="full"]');
   const soundBtn = el.querySelector<HTMLButtonElement>('[data-role="sound"]');
@@ -249,7 +269,7 @@ function createSinglePlayer(
   video.addEventListener("timeupdate", () => {
     if (destroyed) return;
     const t = video.currentTime || 0;
-    bar.style.width = `${Math.min(100, (t / (full.duration || video.duration || 1)) * 100)}%`;
+    setProgress(el, (t / (full.duration || video.duration || 1)) * 100);
     if (full.hasAudio || !cues.length) return; // 自带音轨：字幕与旁白都在视频里
     const idx = cueAt(t);
     if (idx !== cueIndex) {
@@ -269,7 +289,7 @@ function createSinglePlayer(
   });
   video.addEventListener("ended", () => {
     el.classList.add("ended");
-    bar.style.width = "100%";
+    setProgress(el, 100);
     chrome.stopSpeak();
   });
 
@@ -307,28 +327,10 @@ function createSinglePlayer(
 function createShotPlayer(film: Film, opts: { onClose?: () => void } = {}): FilmPlayerHandle {
   const el = document.createElement("div");
   el.className = "film-player";
-  el.innerHTML = `
-    <video class="film-video layer a" playsinline preload="auto" muted disablepictureinpicture></video>
-    <video class="film-video layer b" playsinline preload="auto" muted disablepictureinpicture></video>
-    <div class="film-vignette"></div>
-    <div class="film-head">
-      <span class="film-title">${escapeHtml(film.title)}</span>
-      <span class="film-meta">${escapeHtml(film.artifactName)} · ${escapeHtml(film.era)}</span>
-    </div>
-    <div class="film-caption" data-role="caption"></div>
-    <div class="film-foot">
-      <i class="film-progress"><b data-role="bar"></b></i>
-      <span class="film-count" data-role="count">1 / ${film.shots.length}</span>
-      <button class="film-icon" type="button" data-role="sound" title="旁白声音开/关">🔊</button>
-      <button class="film-icon" type="button" data-role="full" title="全屏观看（Esc 退出）">⛶</button>
-      <button class="film-icon" type="button" data-role="close" title="退出影片">✕</button>
-    </div>
-    <div class="film-hit" data-role="hit" title="点击暂停/继续"></div>
-  `;
+  el.innerHTML = playerMarkup(film, { doubled: true, countText: `1 / ${film.shots.length}` });
 
   const layers = Array.from(el.querySelectorAll<HTMLVideoElement>(".film-video"));
   const caption = el.querySelector<HTMLDivElement>('[data-role="caption"]')!;
-  const bar = el.querySelector<HTMLElement>('[data-role="bar"]')!;
   const count = el.querySelector<HTMLElement>('[data-role="count"]')!;
   const hit = el.querySelector<HTMLElement>('[data-role="hit"]')!;
   const fullBtn = el.querySelector<HTMLButtonElement>('[data-role="full"]');
@@ -380,7 +382,7 @@ function createShotPlayer(film: Film, opts: { onClose?: () => void } = {}): Film
   }
 
   function paintProgress(extra: number) {
-    bar.style.width = `${Math.min(100, ((totalBefore(index) + extra) / duration) * 100)}%`;
+    setProgress(el, ((totalBefore(index) + extra) / duration) * 100);
   }
 
   function showCaption(text: string) {
@@ -414,7 +416,7 @@ function createShotPlayer(film: Film, opts: { onClose?: () => void } = {}): Film
     if (destroyed) return;
     if (i >= film.shots.length) {
       count.textContent = `${film.shots.length} / ${film.shots.length}`;
-      bar.style.width = "100%";
+      setProgress(el, 100);
       window.setTimeout(() => {
         if (!destroyed && index >= film.shots.length) el.classList.add("ended");
       }, 1200);

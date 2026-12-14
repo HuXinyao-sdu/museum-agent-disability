@@ -202,15 +202,29 @@ def make_sfx(total, cuts, big_hits, riser, path, rate=48000):
     write_wav(path, buf.astype(np.float32), rate)
 
 
-def render_cut(src, ss, frames, out, z0=1.0, z1=1.06, cx=0.5, cy=0.5, speed=1.0, crop_r=0.0):
-    """截一段并做镜内推近：cx/cy 是推近的落点（0~1，画面比例）"""
+def render_cut(src, ss, frames, out, z0=1.0, z1=1.06, cx=0.5, cy=0.5, speed=1.0, crop_r=0.0,
+               drift=1.0, phase=0.0):
+    """截一段并做镜内推近：cx/cy 是推近的落点（0~1，画面比例）。
+
+    两个要点：
+    1. zoompan 内部按整数像素取整，直接在 1080p 上推近会每帧跳 1~4px，成片看起来发抖。
+       这里先把素材放大 4 倍（lanczos）再 zoompan，最后由 s=1920x1080 缩回来，步进变成亚像素。
+    2. 纯推拉像三脚架死机位，叠一层很慢的正弦漂移（x/y 频率不同、幅度约 2~3px），
+       读起来像有人在呼吸着端机器。
+    """
     dur = frames / FPS
     pre = ""
     if crop_r > 0:
         pre = f"crop=trunc(iw*{1 - crop_r:.3f}/2)*2:ih:0:0,"
+    ss_scale = 4
+    pre += f"scale=iw*{ss_scale}:ih*{ss_scale}:flags=lanczos,"
     z = f"{z0}+({z1 - z0})*on/{max(1, frames - 1)}"
-    x = f"clip(iw*{cx:.3f}-(iw/zoom)/2,0,iw-iw/zoom)"
-    y = f"clip(ih*{cy:.3f}-(ih/zoom)/2,0,ih-ih/zoom)"
+    # on 是帧号，换算成秒；漂移按 4 倍画幅算，缩回 1080p 后约 2~3px
+    tt = f"(on/{FPS})"
+    ax = 0.0012 * drift
+    ay = 0.0010 * drift
+    x = (f"clip(iw*{cx:.3f}-(iw/zoom)/2+iw*{ax:.5f}*sin(2*PI*{tt}/3.6+{phase:.3f}),0,iw-iw/zoom)")
+    y = (f"clip(ih*{cy:.3f}-(ih/zoom)/2+ih*{ay:.5f}*sin(2*PI*{tt}/2.7+{phase + 1.7:.3f}),0,ih-ih/zoom)")
     vf = f"{pre}zoompan=z='{z}':x='{x}':y='{y}':d=1:s={W}x{H}:fps={FPS},setsar=1"
     if abs(speed - 1.0) > 1e-3:
         vf = f"setpts={speed:.4f}*PTS," + vf
@@ -266,16 +280,18 @@ def build():
     print("2/6 切镜")
     # 每段的分镜：(素材, 入点, 权重, 起推, 止推, 落点x, 落点y, 变速, 右裁)
     cam = {
-        "hook": [("s4.mp4", 5.60, 1.0, 1.28, 1.44, 0.52, 0.74, 1.00, 0.00)],
+        "hook": [("s4.mp4", 5.60, 1.0, 1.26, 1.46, 0.52, 0.74, 1.00, 0.00)],
         0: [("s1.mp4", 0.40, 0.46, 1.02, 1.10, 0.50, 0.56, 1.00, 0.00),
-            ("s1.mp4", 3.90, 0.54, 1.15, 1.24, 0.62, 0.60, 1.00, 0.00)],
-        1: [("s2.mp4", 3.30, 0.48, 1.38, 1.52, 0.53, 0.84, 1.00, 0.00),
-            ("s2.mp4", 4.60, 0.52, 1.02, 1.09, 0.50, 0.46, 1.00, 0.00)],
-        2: [("s3.mp4", 1.20, 1.00, 1.03, 1.13, 0.50, 0.50, 1.00, 0.00)],
+            ("s1.mp4", 3.90, 0.54, 1.16, 1.23, 0.62, 0.60, 1.00, 0.00)],
+        1: [("s2.mp4", 3.30, 0.48, 1.40, 1.54, 0.53, 0.84, 1.00, 0.00),
+            # 这一段改成缓拉，和上一镜的推近形成呼吸，不是一路推到底
+            ("s2.mp4", 4.60, 0.52, 1.10, 1.02, 0.50, 0.46, 1.00, 0.00)],
+        # 中段留一镜缓拉，节奏上有一次“退一步看清全物”
+        2: [("s3.mp4", 1.20, 1.00, 1.14, 1.03, 0.50, 0.50, 1.00, 0.00)],
         3: [("s4.mp4", 0.90, 0.44, 1.00, 1.06, 0.50, 0.55, 1.00, 0.00),
-            ("s4.mp4", 4.30, 0.56, 1.20, 1.36, 0.54, 0.72, 1.06, 0.00)],
+            ("s4.mp4", 4.30, 0.56, 1.22, 1.38, 0.54, 0.72, 1.06, 0.00)],
         4: [("s5.mp4", 0.15, 0.46, 1.02, 1.07, 0.46, 0.50, 1.00, 0.12),
-            ("s5.mp4", 5.20, 0.54, 1.70, 1.90, 0.55, 0.42, 1.00, 0.00)],
+            ("s5.mp4", 5.20, 0.54, 1.72, 1.92, 0.55, 0.42, 1.00, 0.00)],
     }
     parts, k = [], 0
     order = [("hook", hook)] + [(i, seg[i]) for i in range(len(seg))]
@@ -288,7 +304,11 @@ def build():
             n = n_total - used if j == len(spec) - 1 else max(2, int(round(n_total * w / wsum)))
             used += n
             p = os.path.join(WORK, f"k{k:02d}.mp4")
-            render_cut(os.path.join(SRC, name), ss, n, p, z0, z1, cx, cy, sp, cr)
+            # 景别宽的手持感强一点，贴脸推近时收一点，免得像地震
+            tight = max(z0, z1)
+            drift = 1.25 if tight < 1.15 else 0.75
+            render_cut(os.path.join(SRC, name), ss, n, p, z0, z1, cx, cy, sp, cr,
+                       drift=drift, phase=k * 0.73)
             parts.append(p)
             k += 1
 

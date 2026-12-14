@@ -14,6 +14,12 @@
     <script type="module">
       import { createFilmPlayer, loadFilms, findFilm } from "/src/theaterFilm.ts";
       const params = new URLSearchParams(location.search);
+      // ?still=1 关掉入场动画，方便无头截图
+      if (params.get("still")) {
+        const s = document.createElement("style");
+        s.textContent = ".film-player{animation:none!important}";
+        document.head.appendChild(s);
+      }
       const doc = await loadFilms();
       const film = findFilm(doc, params.get("film") || "matafeiyan");
       if (!film) {
