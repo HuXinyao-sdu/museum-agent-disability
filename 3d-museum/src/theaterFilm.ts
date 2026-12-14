@@ -571,8 +571,28 @@ function fmtSec(n: number) {
   return `${Math.round(n)} 秒`;
 }
 
-// 在戏台上挂一个「影片模式」入口：
-// - 传了 mount（独立栏目容器）就渲染成一张「插播一条历史传讯」的卡片，与皮影小剧场分开摆
+/** attachFilmMode 返回的句柄：切换文物时用它整块卸载，避免卡片与监听叠加 */
+export type FilmModeHandle = {
+  film: Film | null;
+  hasFilm: boolean;
+  /** 影片当前是否正在放映 */
+  playing: () => boolean;
+  /** 关闭正在放映的影片（保留卡片） */
+  close: () => void;
+  /** 卸载：关片 + 摘监听 + 清空卡片容器 */
+  destroy: () => void;
+};
+
+const EMPTY_FILM_MODE: FilmModeHandle = {
+  film: null,
+  hasFilm: false,
+  playing: () => false,
+  close: () => {},
+  destroy: () => {},
+};
+
+// 挂一个「影片模式」入口：
+// - 传了 mount（独立栏目容器）就渲染成一张「插播一条历史传讯」的卡片，独立于皮影小剧场
 // - 没传就退回原来控制条上的按钮
 export async function attachFilmMode(args: {
   stage: HTMLElement | null;
@@ -580,14 +600,14 @@ export async function attachFilmMode(args: {
   artifactId: string;
   mount?: HTMLElement | null;
   onEnter?: () => void;
-}): Promise<void> {
+}): Promise<FilmModeHandle> {
   const { stage, controls, artifactId, mount } = args;
-  if (!stage || !artifactId) return;
+  if (!stage || !artifactId) return EMPTY_FILM_MODE;
   const doc = await loadFilms();
   const film = findFilm(doc, artifactId);
-  if (!film) return;
-  if (!mount && !controls) return;
-  if (stage.querySelector(".film-launch")) return;
+  if (!film) return EMPTY_FILM_MODE;
+  if (!mount && !controls) return EMPTY_FILM_MODE;
+  if (stage.querySelector(".film-launch")) return EMPTY_FILM_MODE;
 
   let player: FilmPlayerHandle | null = null;
 
@@ -655,7 +675,18 @@ export async function attachFilmMode(args: {
         enter(true);
       });
     });
-    return;
+    return {
+      film,
+      hasFilm: true,
+      playing: () => !!player,
+      close,
+      destroy: () => {
+        close();
+        window.removeEventListener("keydown", onKey);
+        mount.innerHTML = "";
+        mount.hidden = true;
+      },
+    };
   }
 
   const btn = document.createElement("button");
@@ -673,4 +704,16 @@ export async function attachFilmMode(args: {
     disableAll();
     enter();
   });
+
+  return {
+    film,
+    hasFilm: true,
+    playing: () => !!player,
+    close,
+    destroy: () => {
+      close();
+      window.removeEventListener("keydown", onKey);
+      btn.remove();
+    },
+  };
 }

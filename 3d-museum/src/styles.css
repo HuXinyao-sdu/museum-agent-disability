@@ -2344,6 +2344,32 @@ h1 {
   border: 1px solid rgba(216, 178, 106, 0.5);
 }
 
+/* —— 影像厅：页面级全屏放映层（.film-on 打开，关闭即隐藏） —— */
+.film-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 220;
+  display: none;
+  background: #0a0c0b;
+}
+
+.film-screen.film-on {
+  display: block;
+}
+
+/* 影像厅卡片容器：没有片子时整块收起，只留一句提示 */
+.agent-pane[data-pane="film"] .news-bulletin {
+  margin-top: 12px;
+}
+
+.film-empty {
+  margin-top: 14px;
+  padding: 12px 14px;
+  border: 1px dashed rgba(216, 178, 106, 0.26);
+  border-radius: 10px;
+  background: rgba(22, 16, 9, 0.55);
+}
+
 @media (max-width: 560px) {
   .news-card {
     flex-direction: column;

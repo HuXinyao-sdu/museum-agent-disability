@@ -53,6 +53,7 @@
         <div class="agent-tabs" role="tablist" aria-label="Agent 功能">
           <button class="agent-tab active" data-tab="chat" type="button" role="tab">古人对话</button>
           <button class="agent-tab" data-tab="kids" type="button" role="tab">儿童动画</button>
+          <button class="agent-tab" data-tab="film" type="button" role="tab">历史影像</button>
         </div>
         <div class="agent-body">
           <section class="agent-pane active" data-pane="chat" role="tabpanel">
@@ -78,6 +79,11 @@
             <div class="agent-roles" id="agent-roles-kids"></div>
             <button class="agent-gen" id="agent-gen-theater" type="button">✨ 生成讲解动画</button>
             <div class="agent-kids-output" id="agent-kids-output"></div>
+          </section>
+          <section class="agent-pane" data-pane="film" role="tabpanel">
+            <p class="agent-hint">影像厅：把展品故事拍成短片，随选中文物自动切换，不用先生成儿童动画。</p>
+            <div class="news-bulletin" id="film-bulletin" hidden></div>
+            <p class="agent-hint film-empty" id="film-empty" hidden>先选中一件展品，再来影像厅看片。</p>
           </section>
         </div>
       </aside>
@@ -162,5 +168,8 @@
     </div>
 
     <script type="module" src="/src/main.ts"></script>
+    <!-- 影像厅全屏放映层：短片与「儿童动画/历史小剧场」共用同一套播放器，但宿主在这里，
+         不再借用戏台 #shadow-stage，所以不生成皮影戏也能放片 -->
+    <div class="film-screen" id="film-screen"></div>
   </body>
 </html>

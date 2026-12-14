@@ -12,7 +12,7 @@ import type { ShadowPuppetHandle } from "./shadowPuppet";
 import { createImagePuppet } from "./imagePuppet";
 import { createArtifactRig, renderArtifactFrames, type ArtifactRigHandle } from "./artifactSilhouette";
 import { resolveStageScene, plateUrl } from "./stageBackdrop";
-import { attachFilmMode } from "./theaterFilm";
+import { attachFilmMode, type FilmModeHandle } from "./theaterFilm";
 import { getCloudVoiceProfile, type VoiceProfile } from "./voiceProfiles";
 import { prepareMiniMax, playBrowserSpeech, stopSpeech, type PreparedSpeech } from "./tts";
 import { parseActMarkers } from "./puppetAct";
@@ -64,6 +64,15 @@ const questionInput = mustQuery<HTMLInputElement>("#agent-question");
 const kidsOutput = mustQuery<HTMLDivElement>("#agent-kids-output");
 const genTheaterBtn = mustQuery<HTMLButtonElement>("#agent-gen-theater");
 const fullLink = mustQuery<HTMLAnchorElement>("#agent-full-link");
+
+// —— 影像厅（与「儿童动画/历史小剧场」彻底分开的一条独立线）——
+// 卡片挂在侧栏「历史影像」标签页里，随选中文物切换；影片本体投在页面级全屏层 #film-screen 上，
+// 因此不需要先生成皮影戏，也不必借用戏台的 DOM。
+const filmBulletin = document.getElementById("film-bulletin");
+const filmStage = document.getElementById("film-screen");
+const filmEmpty = document.getElementById("film-empty");
+let filmMode: FilmModeHandle | null = null;
+let filmSeq = 0;
 
 // 连续聊天界面的"当前对话对象"横幅（动态创建，插在聊天区上方）
 let chatHead: HTMLElement | null = null;
@@ -742,8 +751,7 @@ function renderTheaterScript(script: string) {
         <button class="shadow-btn" id="shadow-stop" type="button" disabled>⏹ 停止</button>
       </div>
     </div>
-    <p class="agent-hint" style="margin-top:8px;font-size:11.5px;">${escapeHtml(charA.title)} × ${escapeHtml(charB.title)} · 皮影小剧场</p>
-    <section class="news-bulletin" id="news-bulletin" hidden></section>`;
+    <p class="agent-hint" style="margin-top:8px;font-size:11.5px;">${escapeHtml(charA.title)} × ${escapeHtml(charB.title)} · 皮影小剧场</p>`;
 
   // 生成两只可动影人（零显存，纯 SVG 骨架 + CSS/JS 关节动画）
   const leftSlot = kidsOutput.querySelector<HTMLDivElement>("#shadow-left");
@@ -798,18 +806,7 @@ function renderTheaterScript(script: string) {
   }
   const expandBtn = kidsOutput.querySelector<HTMLButtonElement>("#shadow-expand");
   const box = kidsOutput.querySelector<HTMLDivElement>("#shadow-box");
-  const stage = kidsOutput.querySelector<HTMLDivElement>("#shadow-stage");
-  const controls = kidsOutput.querySelector<HTMLDivElement>("#shadow-controls");
 
-  // 若该文物已有电影化短片，在控制条下方单独开一个「插播一条历史传讯」栏目（没有短片则整块隐藏）
-  const bulletin = kidsOutput.querySelector<HTMLElement>("#news-bulletin");
-  void attachFilmMode({
-    stage,
-    controls,
-    mount: bulletin,
-    artifactId: currentArtifact?.id ?? "",
-    onEnter: () => stopShadowTheater(),
-  });
   expandBtn?.addEventListener("click", (e) => {
     e.stopPropagation();
     e.preventDefault();
@@ -1151,12 +1148,49 @@ export function initAgentSidebar() {
   chatHead.style.display = "none";
   chatBox.before(chatHead);
   bindStylebar();
+  syncFilmPane(null);
   void bootstrap();
+}
+
+// 影像厅：把「插播一条历史传讯」卡片挂到「历史影像」标签页。
+// 和皮影小剧场完全解耦——只要这件文物在 films.json 里有片子，选到它就能直接看，
+// 不必先生成儿童动画。切换文物时先整块卸载上一件（关片 + 摘监听），避免卡片和事件叠加。
+function syncFilmPane(artifact: WorldArtifact | null) {
+  const seq = ++filmSeq;
+  filmMode?.destroy();
+  filmMode = null;
+  if (filmBulletin) filmBulletin.innerHTML = "";
+  if (filmEmpty) {
+    filmEmpty.hidden = true;
+    filmEmpty.textContent = artifact
+      ? `「${artifact.name}」暂无电影化短片。`
+      : "先选中一件展品，再来影像厅看片。";
+  }
+  if (!artifact || !filmBulletin || !filmStage) {
+    if (filmEmpty) filmEmpty.hidden = false;
+    return;
+  }
+  void attachFilmMode({
+    stage: filmStage,
+    controls: null,
+    mount: filmBulletin,
+    artifactId: artifact.id,
+    onEnter: () => stopShadowTheater(),
+  }).then((handle) => {
+    // 快速连点展品时，旧请求可能后到：直接丢弃，别把错片的卡片贴上来
+    if (seq !== filmSeq) {
+      handle.destroy();
+      return;
+    }
+    filmMode = handle;
+    if (!handle.hasFilm && filmEmpty) filmEmpty.hidden = false;
+  });
 }
 
 // 展厅切换文物时调用：同步当前展品给侧边栏 Agent，人物候选与动画素材随之更新。
 export function syncArtifactToAgent(artifact: WorldArtifact | null) {
   currentArtifact = artifact;
+  syncFilmPane(artifact);
   if (!artifact) {
     agentArtifactName.textContent = "未选中";
     rolesBox.innerHTML = "";
