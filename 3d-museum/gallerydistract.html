@@ -134,6 +134,10 @@
     .pattern-item .p-desc { font-size: 13px; line-height: 1.9; color: var(--ink-soft); margin: 0; }
     .pattern-tip { position: absolute; left: 16px; bottom: 14px; z-index: 5; font-size: 12px; letter-spacing: 2px; color: #8a6a20; background: rgba(255,252,244,0.82); padding: 6px 14px; border-radius: 999px; border: 1px solid rgba(201,169,97,0.5); pointer-events: none; transition: opacity .3s ease; }
     .detail-img:has(.ag-root.open) .pattern-tip { opacity: 0; }
+    /* 金线描纹开关（金色线稿层 · 只控制线稿显隐，不影响 3D 交互） */
+    .po-toggle { position: absolute; left: 16px; top: 14px; z-index: 11; font: inherit; font-size: 12px; letter-spacing: 1.6px; color: #6b4e12; background: rgba(255,250,238,0.86); border: 1px solid rgba(212,175,55,0.75); border-radius: 999px; padding: 6px 14px; cursor: pointer; backdrop-filter: blur(6px); box-shadow: 0 2px 10px rgba(107,78,18,0.12); transition: color .25s ease, border-color .25s ease, background .25s ease, opacity .25s ease; }
+    .po-toggle:hover { color: #3a2a08; border-color: #d4af37; background: rgba(255,246,224,0.95); }
+    .po-toggle.off { color: #9a8a68; border-color: rgba(154,138,104,0.5); }
   </style>
 </head>
 <body>
@@ -247,6 +251,7 @@
     import { t, getLang } from "/src/lang.ts";
     import { LENS_ARTS, mountArtifactLens } from "/src/patternLens.ts";
     import { mountArtifactGuide } from "/src/artifactGuide.ts";
+    import { mountPatternOutline } from "/src/patternOutline.ts";
 
     const ARTIFACTS = {
       siyangfangzun: {
@@ -638,6 +643,9 @@
     let guideAnchors = [];
     let guideCenter = null;
     const guideHistory = [];
+    // 金色线稿层（Canvas 2D · 与浮层/标注双向联动）
+    let pOutline = null;
+    let outlineSpots = [];
 
     const renderer = new THREE.WebGLRenderer({ antialias: true });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -768,8 +776,10 @@
         { name: "卷角羊首", pos: [0.95, 0.65, 0.2], loc: "尊肩四角", meaning: "羊通「祥」，四羊相背拥合，是商代祭礼上「以羊致祥」的意思", craft: "四角分铸羊首，再与器身合范浇铸，羊角盘曲处的范线至今清晰", desc: "尊肩四角各铸一只卷角羊首，羊角粗壮盘曲、双目圆睁，羊身与器腹融为一体，四羊相背而合，把写实动物与方形礼器焊在一处。" },
         { name: "云雷纹", pos: [0.2, 0.4, 0.9], loc: "颈部与器腹地纹", meaning: "连绵回旋的云气与雷声，托住上层的羊首与兽面，是「天」的底子", craft: "细阴线刻出方折回旋，线细如发，作主纹的地子，商代称「填地」", desc: "器腹与足部满饰云雷纹，以连续回旋的线条构成，线条随器壁转折，密而不乱。" },
         { name: "夔龙纹", pos: [-0.85, 0.2, 0.45], loc: "圈足一周", meaning: "夔是独足神龙，一足卷尾，寄寓通天神力与贵族威权", craft: "侧视龙形，身首以浮雕起线，一圈首尾相衔，正好托住整器的重心", desc: "圈足一周饰夔龙纹，龙身侧视蜿蜒，是商代礼器上最常见的动物母题之一。" },
-        { name: "扉棱", pos: [0.0, 0.55, 0.95], loc: "四角与四面中线", meaning: "本为合范留下的范缝，工匠索性把它做成装饰，让厚重的方尊显挺拔", craft: "范缝处加泥条做出齿状棱脊，出范即成，是「工」与「饰」合一的手笔", desc: "器身四角与中线处凸起的棱脊称扉棱，把器表纵向分段，厚重中有峭拔之势。" },
-        { name: "兽面纹", pos: [0.0, -0.05, 0.92], loc: "腹部主纹带", meaning: "双目圆睁、獠牙外露的饕餮，警戒贪食，也镇住器中的酒与祭", craft: "以鼻梁为中轴左右对称起稿，主纹高浮雕，地纹为云雷，层次分明", desc: "腹部的兽面纹是全器视觉中心，双角上卷、巨目逼人，商代青铜礼器上最具威严的母题。" },
+        { name: "扉棱", pos: [0.0, 0.55, 0.95], loc: "四角与四面中线", meaning: "本为合范留下的范缝，工匠索性把它做成装饰，让厚重的方尊显挺拔", craft: "范缝处加泥条做出齿状棱脊，出范即成，是「工」与「饰」合一的手笔", desc: "器身四角与中线处凸起的棱脊称扉棱，把器表纵向分段，厚重中有峭拔之势。",
+          outline: { points: [ { x: 0, y: -0.85 }, { x: 0.1, y: -0.7 }, { x: 0, y: -0.55 }, { x: 0.1, y: -0.4 }, { x: 0, y: -0.25 }, { x: 0.1, y: -0.1 }, { x: 0, y: 0.05 }, { x: 0.1, y: 0.2 }, { x: 0, y: 0.35 }, { x: 0.1, y: 0.5 }, { x: 0, y: 0.65 }, { x: 0.1, y: 0.8 } ] } },
+        { name: "兽面纹", pos: [0.0, -0.05, 0.92], loc: "腹部主纹带", meaning: "双目圆睁、獠牙外露的饕餮，警戒贪食，也镇住器中的酒与祭", craft: "以鼻梁为中轴左右对称起稿，主纹高浮雕，地纹为云雷，层次分明", desc: "腹部的兽面纹是全器视觉中心，双角上卷、巨目逼人，商代青铜礼器上最具威严的母题。",
+          size: 0.23, outline: { svgPath: "M-0.9,0.28 C-0.84,0.02 -0.62,-0.16 -0.4,-0.1 L-0.28,-0.42 C-0.14,-0.56 0.14,-0.56 0.28,-0.42 L0.4,-0.1 C0.62,-0.16 0.84,0.02 0.9,0.28 C0.62,0.52 0.28,0.56 0.12,0.36 C0.05,0.26 -0.05,0.26 -0.12,0.36 C-0.28,0.56 -0.62,0.52 -0.9,0.28 Z M-0.62,0.06 C-0.5,0.14 -0.38,0.14 -0.3,0.04 M0.3,0.04 C0.38,0.14 0.5,0.14 0.62,0.06" } },
       ],
       matafeiyan: [
         { name: "昂首嘶鸣", pos: [0.55, 0.62, 0.55], loc: "马首与颈部", meaning: "昂首作嘶鸣状，是奔马腾空瞬间最提气的一笔，也把「天马」的野劲写足", craft: "头颈与躯干整体范铸，耳、眼、口部另行刻划，鬃毛以平行阴线表现", desc: "马首高扬、张口嘶鸣，颈部转折有力，是全器最有精神的一处。" },
@@ -800,13 +810,15 @@
         { name: "云纹", pos: [0.65, 0.0, 0.5], desc: "云纹缠绕龙身，青花浓淡相宜，营造云雾升腾的意境，使画面气势恢宏、层次分明。" },
       ],
       "cn-porcelain-censer": [
-        { name: "青花缠枝纹", pos: [0, 0.15, 0.9], desc: "香炉外壁绘缠枝莲纹，枝蔓连绵、花朵饱满，寓意生生不息。青花发色纯正，是清代景德镇民窑青花的代表之作。" },
+        { name: "青花缠枝纹", pos: [0, 0.15, 0.9], desc: "香炉外壁绘缠枝莲纹，枝蔓连绵、花朵饱满，寓意生生不息。青花发色纯正，是清代景德镇民窑青花的代表之作。",
+          size: 0.15, outline: { svgPath: "M-0.9,0.16 C-0.6,0.46 -0.24,0.42 -0.04,0.12 C0.16,-0.18 0.54,-0.22 0.9,0.12 M-0.56,0 C-0.52,-0.28 -0.28,-0.42 -0.1,-0.32 M0.14,-0.28 C0.34,-0.44 0.62,-0.34 0.72,-0.08 M-0.1,-0.32 C-0.02,-0.16 -0.04,-0.06 -0.14,0.02 M0.72,-0.08 C0.6,0.02 0.52,0.08 0.42,0.1" } },
       ],
       "cn-boshanlu": [
         { name: "镶嵌纹饰", pos: [0, 0.35, 0.8], desc: "博山炉通体镶嵌金银纹饰，炉盖铸成仙山形状，象征海上仙山。点燃后烟雾自山间缭绕而出，宛如仙境，是汉代贵族奢华生活的写照。" },
       ],
       zhongshitaocijingtailanpinglu: [
-        { name: "掐丝珐琅纹", pos: [0, 0.3, 0.9], desc: "以铜丝掐出花纹轮廓，再填以各色珐琅釉料，色彩绚丽、永不褪色。景泰蓝工艺在明代景泰年间达到巅峰，是中国传统工艺的瑰宝。" },
+        { name: "掐丝珐琅纹", pos: [0, 0.3, 0.9], desc: "以铜丝掐出花纹轮廓，再填以各色珐琅釉料，色彩绚丽、永不褪色。景泰蓝工艺在明代景泰年间达到巅峰，是中国传统工艺的瑰宝。",
+          size: 0.11, outline: { svgPath: "M-0.86,-0.42 L0.86,-0.42 L0.86,0.42 L-0.86,0.42 Z M-0.74,-0.3 L0.74,-0.3 L0.74,0.3 L-0.74,0.3 Z M-0.6,-0.06 C-0.34,-0.28 -0.04,0.06 0.18,0.18 C0.36,0.28 0.52,0.22 0.62,0.06" } },
       ],
       "cn-owl-zun": [
         { name: "羽纹", pos: [0.1, 0.1, 0.9], desc: "鸮尊器身以细密羽纹表现猫头鹰的羽毛，层层叠叠、井然有序，与双眼圆睁的鸮首相呼应，塑造出威猛而神秘的神鸟形象。" },
@@ -912,6 +924,27 @@
       const tmpV = new THREE.Vector3();
       const camV = new THREE.Vector3();
 
+      // 金色线稿层：锚点从世界坐标反算回模型局部坐标，线稿随旋转/缩放锚定在器表
+      model.updateMatrixWorld(true);
+      const localAnchors = guideAnchors.map((v) => model.worldToLocal(v.clone()));
+      outlineSpots = spots.map((s, i) => ({
+        name: s.name,
+        description: s.desc,
+        anchor: { x: localAnchors[i].x, y: localAnchors[i].y, z: localAnchors[i].z },
+        outline: s.outline || null,
+        size: s.size,
+      }));
+      pOutline?.destroy();
+      pOutline = mountPatternOutline({
+        stage: container,
+        camera,
+        getModel: () => currentModel,
+        spots: outlineSpots,
+        themeColor: ART_THEME[id],
+      });
+      ensureOutlineToggle();
+      window.__outline = () => pOutline;
+
       guide = mountArtifactGuide({
         stage: container,
         art: {
@@ -942,8 +975,58 @@
         },
         ask: askArtifact,
         onOpenChange: applyGuideShift,
+        // 浮层选中纹饰 ⇄ 线稿高亮（双向联动的正向一半）
+        onSelect: (i) => {
+          pOutline?.setActive(i);
+        },
       });
     }
+
+    // ---- 金线开关与「点线稿反查纹饰」 ----
+    function ensureOutlineToggle() {
+      let btn = container.querySelector(".po-toggle");
+      if (!btn) {
+        btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "po-toggle";
+        btn.addEventListener("click", () => {
+          const next = !(pOutline?.isVisible() ?? true);
+          pOutline?.setVisible(next);
+          btn.classList.toggle("off", !next);
+          btn.textContent = next ? "金线描纹 ON" : "金线描纹 OFF";
+        });
+        container.appendChild(btn);
+      }
+      const on = pOutline?.isVisible() ?? true;
+      btn.classList.toggle("off", !on);
+      btn.textContent = on ? "金线描纹 ON" : "金线描纹 OFF";
+    }
+
+    // 点线稿（不是拖动）→ 反向高亮对应纹饰
+    let pickStart = null;
+    container.addEventListener("pointerdown", (ev) => {
+      if (ev.button !== 0) return;
+      pickStart = { x: ev.clientX, y: ev.clientY };
+    });
+    container.addEventListener("pointerup", (ev) => {
+      if (!pickStart || !pOutline) {
+        pickStart = null;
+        return;
+      }
+      const moved = Math.hypot(ev.clientX - pickStart.x, ev.clientY - pickStart.y);
+      pickStart = null;
+      if (moved > 6) return; // 拖动旋转，不算点选
+      const target = ev.target;
+      // 点在浮层、标注点、开关上时交给它们自己的逻辑，避免重复选中/无法取消
+      if (target instanceof Element && target.closest(".ag-root, .po-toggle")) return;
+      const i = pOutline.pickAt(ev.clientX, ev.clientY);
+      if (i < 0) return;
+      pOutline.flash(i);
+      if (guide) {
+        guide.open("pattern");
+        guide.select(i);
+      }
+    });
 
     // 问答：沿用原来的 /api/chat 调用，只把「当前纹饰 + 模式」作为上下文带过去
     async function askArtifact(question, ctx) {
@@ -969,6 +1052,11 @@
       });
       const data = await resp.json();
       const answer = data.answer || data.reply || "……我这件老物件，一时想不起该怎么说。";
+      // 回答里点到某个纹饰 → 该纹饰的金线顺着笔画"长"出来，与逐字输出同步
+      if (pOutline && outlineSpots.length) {
+        const hit = outlineSpots.find((s) => s.name && answer.includes(s.name));
+        if (hit) window.setTimeout(() => pOutline?.flash(hit.name), 480);
+      }
       guideHistory.push({ role: "user", content: question });
       guideHistory.push({ role: "assistant", content: answer });
       if (guideHistory.length > 12) guideHistory.splice(0, guideHistory.length - 12);
