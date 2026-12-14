@@ -140,6 +140,111 @@
     .po-toggle.off { color: #9a8a68; border-color: rgba(154,138,104,0.5); }
     /* 旧的「放大镜」静帧入口已由纹饰讲解浮层接管，隐藏右下角按钮 */
     .detail-img .lens-fab, .detail-img .lens-fab-tip { display: none !important; }
+
+    /* ===== 全屏沉浸式讲解模态框 ===== */
+    body.aw-lock { overflow: hidden; }
+    .aw-backdrop {
+      position: fixed; inset: 0; z-index: 300; display: flex; align-items: center; justify-content: center;
+      background: rgba(20, 15, 10, 0.85);
+      -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+      opacity: 0; visibility: hidden; pointer-events: none;
+      transition: opacity .34s ease, visibility .34s ease;
+    }
+    .aw-backdrop.on { opacity: 1; visibility: visible; pointer-events: auto; }
+    .aw-panel {
+      position: relative; width: 90vw; height: 90vh; display: flex;
+      border-radius: 20px; overflow: hidden;
+      border: 1px solid rgba(212, 175, 55, 0.30);
+      background: #0d0b09;
+      box-shadow: 0 40px 120px rgba(0, 0, 0, 0.62), inset 0 1px 0 rgba(255, 233, 168, 0.12);
+      transform: scale(0.965); opacity: 0;
+      transition: transform .44s cubic-bezier(.22,.9,.24,1), opacity .34s ease;
+    }
+    .aw-backdrop.on .aw-panel { transform: none; opacity: 1; }
+    .aw-left {
+      position: relative; width: 55%; height: 100%; flex: 0 0 55%;
+      background: radial-gradient(115% 85% at 48% 42%, #241d15 0%, #14100c 62%, #0a0806 100%);
+      overflow: hidden;
+      transform: translateX(-14px); opacity: 0;
+      transition: transform .5s cubic-bezier(.22,.9,.24,1) .04s, opacity .4s ease .04s;
+    }
+    .aw-backdrop.on .aw-left { transform: none; opacity: 1; }
+    .aw-left::after {
+      content: ""; position: absolute; inset: 0; pointer-events: none;
+      background: radial-gradient(60% 52% at 50% 46%, transparent 46%, rgba(0,0,0,0.55) 100%);
+    }
+    .aw-left canvas { width: 100%; height: 100%; display: block; touch-action: none; }
+    .aw-caption {
+      position: absolute; left: 22px; bottom: 20px; z-index: 6; pointer-events: none;
+      display: flex; flex-direction: column; gap: 4px;
+      color: rgba(255, 233, 168, 0.86); text-shadow: 0 2px 10px rgba(0,0,0,.6);
+    }
+    .aw-caption b { font-size: 15px; font-weight: 400; letter-spacing: 3px; }
+    .aw-caption span { font-size: 11px; letter-spacing: 1.6px; color: rgba(255, 236, 200, 0.52); }
+    .aw-close {
+      position: absolute; right: 14px; top: 14px; z-index: 40;
+      width: 30px; height: 30px; display: grid; place-items: center;
+      border-radius: 8px; cursor: pointer; font-size: 14px; line-height: 1;
+      color: rgba(246, 239, 223, 0.72); background: rgba(20, 16, 12, 0.55);
+      border: 1px solid rgba(212, 175, 55, 0.28); transition: .22s;
+    }
+    .aw-close:hover { color: #fff; border-color: rgba(212, 175, 55, 0.8); background: rgba(212, 175, 55, 0.22); }
+    /* 关在面板头部时，跟 ◎ ♪ 两个图标同排 */
+    .aw-panel .ag-head-tools .aw-close.in-head {
+      position: static; width: 26px; height: 26px; border-radius: 7px; font-size: 13px;
+      background: transparent; border: 1px solid transparent;
+      color: color-mix(in srgb, var(--ag-ink) 72%, transparent);
+    }
+    .aw-panel .ag-head-tools .aw-close.in-head:hover {
+      color: #fff; border-color: var(--ag-line);
+      background: color-mix(in srgb, var(--ag-main) 26%, transparent);
+    }
+    .aw-panel .ag-dock .ag-head [data-role="close"] { display: none; }
+
+    /* 停靠态：讲解面板固定成右侧一列 */
+    .aw-panel .ag-dock .ag-panel {
+      left: 55%; right: 0; top: 0; bottom: 0; width: auto;
+      border-radius: 0; border: 0; border-left: 1px solid var(--ag-line);
+      background: linear-gradient(180deg, color-mix(in srgb, var(--ag-deep) 86%, transparent), color-mix(in srgb, var(--ag-deep) 94%, transparent));
+      box-shadow: none;
+      transition: opacity .42s ease .08s, transform .48s cubic-bezier(.22,.9,.24,1) .08s;
+    }
+    .aw-panel .ag-dock .ag-panel::before { display: none; }
+    .aw-panel .ag-dock .ag-fab { display: none; }
+    .aw-panel .ag-dock .ag-head { padding: 14px 18px 12px; cursor: default; }
+    .aw-panel .ag-dock .ag-head h3 { font-size: 15.5px; }
+    .aw-panel .ag-dock .ag-ornament { font-size: 10.5px; }
+    .aw-panel .ag-dock .ag-modes { padding: 12px 18px 0; }
+    .aw-panel .ag-dock .ag-mode { padding: 9px 0; font-size: 13px; }
+    .aw-panel .ag-dock .ag-index { padding: 11px 16px 0; }
+    .aw-panel .ag-dock .ag-body { padding: 12px 18px 6px; gap: 11px; }
+    .aw-panel .ag-dock .ag-detail { padding: 13px 14px; }
+    .aw-panel .ag-dock .ag-detail h4 { font-size: 16px; }
+    .aw-panel .ag-dock .ag-row { font-size: 13px; line-height: 1.86; }
+    .aw-panel .ag-dock .ag-row span { flex-basis: 40px; font-size: 11px; }
+    .aw-panel .ag-dock .ag-row p { -webkit-line-clamp: 5; }
+    .aw-panel .ag-dock .ag-msg .bub { font-size: 13.6px; line-height: 1.92; max-width: 82%; }
+    .aw-panel .ag-dock .ag-msg .av { flex-basis: 26px; width: 26px; height: 26px; font-size: 11.5px; }
+    .aw-panel .ag-dock .ag-chips { padding: 9px 16px 2px; }
+    .aw-panel .ag-dock .ag-chip { font-size: 12px; padding: 6px 12px; }
+    .aw-panel .ag-dock .ag-form { padding: 11px 18px 15px; }
+    .aw-panel .ag-dock .ag-input { padding: 11px 15px; font-size: 13px; }
+    .aw-panel .ag-dock .ag-send { padding: 11px 20px; font-size: 13px; }
+    .aw-panel .ag-dock .ag-hint { padding: 0 18px 10px; }
+
+    /* 移动端：上下布局 */
+    @media (max-width: 768px) {
+      .aw-panel { width: 100vw; height: 100vh; border-radius: 0; border: 0; flex-direction: column; }
+      .aw-left { width: 100%; flex-basis: 40vh; height: 40vh; }
+      .aw-panel .ag-dock .ag-panel {
+        left: 0; right: 0; top: 40vh; bottom: 0;
+        border-left: 0; border-top: 1px solid var(--ag-line);
+      }
+      .aw-panel .ag-dock .ag-head { padding: 11px 14px 10px; }
+      .aw-panel .ag-dock .ag-detail { padding: 10px 12px; }
+      .aw-panel .ag-dock .ag-body { padding: 9px 12px 4px; }
+      .aw-caption { left: 14px; bottom: 12px; }
+    }
   </style>
 </head>
 <body>
@@ -196,6 +301,19 @@
         四羊方尊是现存商代青铜方尊之中体型最大者，造型雄奇，肩部、腹部与足部被设计成四只卷角羊，尊四角各塑一羊，肩高浮雕卷角羊首，将动物形象与器型完美结合，是商代青铜铸造巅峰之作。
       </p>
       <button class="talk-btn" id="talk-btn" data-i18n="g_speak_btn">🗣 假如文物会说话 · 和文物对话 →</button>
+    </div>
+  </div>
+
+  <!-- 全屏沉浸式讲解 + 问答模态框 -->
+  <div class="aw-backdrop" id="aw-modal" aria-hidden="true">
+    <div class="aw-panel" id="aw-panel" role="dialog" aria-modal="true" aria-label="文物沉浸讲解">
+      <div class="aw-left" id="aw-stage">
+        <button class="aw-close" id="aw-close" type="button" aria-label="关闭讲解">✕</button>
+        <div class="aw-caption">
+          <b id="aw-cap-name">文物</b>
+          <span>拖动旋转 · 滚轮缩放 · 点金色标注看纹饰</span>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -649,6 +767,17 @@
     let pOutline = null;
     let outlineSpots = [];
 
+    // ===== 全屏沉浸式模态框 =====
+    const awModal = document.getElementById("aw-modal");
+    const awPanel = document.getElementById("aw-panel");
+    const awStage = document.getElementById("aw-stage");
+    const awClose = document.getElementById("aw-close");
+    const awCapName = document.getElementById("aw-cap-name");
+    let modalOpen = false;
+    // 3D 画布当前宿主：详情页预览区 ⇄ 模态框左侧舞台
+    const stageEl = () => (modalOpen ? awStage : container);
+    awCapName.textContent = art.name;
+
     const renderer = new THREE.WebGLRenderer({ antialias: true });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -660,6 +789,9 @@
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color("#efe3c4");
+    // 模态框里换成深色底，托住金色线稿
+    const BG_PAPER = new THREE.Color("#efe3c4");
+    const BG_DARK = new THREE.Color("#12100c");
 
     const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 200);
     camera.position.set(0, 1.6, 7.2);
@@ -697,20 +829,106 @@
     gltfLoader.setDRACOLoader(dracoLoader);
 
     function resize() {
-      const width = Math.max(1, container.clientWidth);
-      const height = Math.max(1, container.clientHeight);
+      const host = stageEl();
+      const width = Math.max(1, host.clientWidth);
+      const height = Math.max(1, host.clientHeight);
       renderer.setSize(width, height, false);
       camera.aspect = width / height;
-      // 纹饰浮层展开时把画面整体左移，让文物不被浮层压住（不改相机位置与控制器）
-      if (guideShift > 0) camera.setViewOffset(width, height, guideShift, 0, width, height);
+      // 纹饰浮层展开时把画面整体左移，让文物不被浮层压住（模态框里不需要）
+      if (guideShift > 0 && !modalOpen) camera.setViewOffset(width, height, guideShift, 0, width, height);
       else camera.clearViewOffset();
       camera.updateProjectionMatrix();
     }
+
+    // ===== 模态框开合 =====
+    function moveCloseIntoGuide(inside) {
+      if (!guide || !awClose) return;
+      const tools = awPanel.querySelector(".ag-dock .ag-head-tools");
+      if (inside && tools) {
+        awClose.classList.add("in-head");
+        tools.appendChild(awClose);
+      } else if (!inside && awClose.parentElement !== awPanel) {
+        awPanel.appendChild(awClose);
+        awClose.classList.remove("in-head");
+      }
+    }
+
+    function openModal(mode) {
+      if (!guide) return; // 没有纹饰数据的文物只有体块，不进沉浸讲解
+      if (modalOpen) {
+        guide.open(mode || "pattern");
+        return;
+      }
+      modalOpen = true;
+      awStage.appendChild(renderer.domElement);
+      scene.background = BG_DARK;
+      renderer.setClearColor(BG_DARK, 1);
+      groundShadow.material.opacity = 0.07;
+      awModal.classList.add("on");
+      awModal.setAttribute("aria-hidden", "false");
+      document.body.classList.add("aw-lock");
+      guide.setDock(true);
+      guide.setStage(awPanel);
+      pOutline?.setStage(awStage);
+      moveCloseIntoGuide(true);
+      guideShift = 0;
+      resize();
+      guide.open(mode || "pattern");
+      // 左侧先入场，右侧面板随后滑入
+      window.setTimeout(() => pOutline?.resize(), 60);
+    }
+
+    function closeModal() {
+      if (!modalOpen) return;
+      modalOpen = false;
+      guide?.close();
+      guide?.setDock(false);
+      moveCloseIntoGuide(false);
+      awModal.classList.remove("on");
+      awModal.setAttribute("aria-hidden", "true");
+      document.body.classList.remove("aw-lock");
+      guide?.setStage(container);
+      container.appendChild(renderer.domElement);
+      scene.background = BG_PAPER;
+      renderer.setClearColor(BG_PAPER, 1);
+      groundShadow.material.opacity = 0.16;
+      pOutline?.setStage(container);
+      resize();
+    }
+
+    awClose.addEventListener("click", closeModal);
+    awModal.addEventListener("click", (ev) => {
+      if (ev.target === awModal) closeModal(); // 点遮罩关闭，点面板内不关
+    });
+    window.addEventListener(
+      "keydown",
+      (ev) => {
+        if (ev.key === "Escape" && modalOpen) {
+          ev.preventDefault();
+          closeModal();
+        }
+      },
+      true
+    );
+    // 预览区右上角的「纹饰讲解」入口 → 进沉浸模态框（拦下模块自带的浮层展开）
+    container.addEventListener(
+      "click",
+      (ev) => {
+        const target = ev.target;
+        if (!(target instanceof Element) || !target.closest(".ag-fab")) return;
+        ev.preventDefault();
+        ev.stopPropagation();
+        openModal("pattern");
+      },
+      true
+    );
     resize();
     window.addEventListener("resize", resize);
-    // 容器尺寸变化（浮层开合、窗口缩放）都要重算画布
+    // 容器尺寸变化（浮层开合、窗口缩放、模态框左栏变化）都要重算画布
     if (typeof ResizeObserver !== "undefined") {
-      new ResizeObserver(() => resize()).observe(container);
+      const ro = new ResizeObserver(() => resize());
+      ro.observe(container);
+      ro.observe(awStage);
     }
 
     function fitModelToView(model) {
@@ -750,11 +968,34 @@
           if (!hint) {
             hint = document.createElement("div");
             hint.className = "pattern-tip";
-            hint.textContent = "点右侧「纹饰讲解」· 标注随文物转动";
+            hint.textContent = "点「纹饰讲解」进入沉浸讲解 · 标注随文物转动";
             container.appendChild(hint);
           }
         } else if (hint) {
           hint.remove();
+        }
+        // 调试入口：?modal=1&mode=pattern|history&spot=0&ask=问题
+        const params = new URLSearchParams(location.search);
+        if (params.get("modal") === "1" && guide) {
+          const mode = params.get("mode") === "history" ? "history" : "pattern";
+          window.setTimeout(() => {
+            openModal(mode);
+            const n = Number(params.get("spot"));
+            if (Number.isFinite(n) && n >= 0) guide.select(n);
+            const q = params.get("ask");
+            if (q) {
+              const input = awPanel.querySelector(".ag-input");
+              const formEl = awPanel.querySelector(".ag-form");
+              if (input && formEl) {
+                input.value = q;
+                formEl.requestSubmit();
+              }
+            }
+            // 验收用：自动关一次，确认 3D 画布与浮层能回到详情页原位
+            if (params.get("closetest") === "1") {
+              window.setTimeout(() => closeModal(), 1500);
+            }
+          }, 260);
         }
       } catch (err) {
         loading.textContent = t("g_loading_failed");
@@ -884,6 +1125,12 @@
     // ---- 浮层与锚点（状态变量已在上方声明） ----
 
     function applyGuideShift(open) {
+      if (modalOpen) {
+        // 模态框里面板固定在右列，3D 舞台独占左列，不做画面偏移
+        guideShift = 0;
+        resize();
+        return;
+      }
       if (!open || window.innerWidth <= 820) {
         guideShift = 0;
       } else {
@@ -969,9 +1216,10 @@
             .subVectors(anchor, guideCenter)
             .normalize()
             .dot(new THREE.Vector3().subVectors(camera.position, guideCenter).normalize());
+          const host = stageEl();
           return {
-            x: (ndc.x * 0.5 + 0.5) * container.clientWidth,
-            y: (-ndc.y * 0.5 + 0.5) * container.clientHeight,
+            x: (ndc.x * 0.5 + 0.5) * host.clientWidth,
+            y: (-ndc.y * 0.5 + 0.5) * host.clientHeight,
             visible: facing > 0.06 && ndc.z < 1,
           };
         },
@@ -1084,13 +1332,13 @@
       patternPanel.classList.remove("open");
     }
 
-    // 文物放大镜（静帧金线热区）：优先并入新浮层，找不到同名纹饰时退回旧抽屉
+    // 文物放大镜（静帧金线热区）：优先并入沉浸讲解模态框，找不到同名纹饰时退回旧抽屉
     window.__lensPanelHooked = true;
     window.addEventListener("lens-spot", (ev) => {
       const s = ev.detail;
       if (!s) return;
       if (guide && guide.focusByName(s.name)) {
-        guide.open("pattern");
+        openModal("pattern");
         return;
       }
       patternPanelBody.innerHTML = "";
@@ -1108,6 +1356,7 @@
     window.__openPattern = openPatternPanel;
     window.__closePattern = closePatternPanel;
     window.__guide = () => guide;
+    window.__aw = { open: openModal, close: closeModal, isOpen: () => modalOpen };
 
     // ===== 假如文物会说话 对话功能 =====
     const talkMask = document.getElementById("artifact-chat-mask");
@@ -1226,12 +1475,13 @@
       talkBusy = false;
     }
 
-    // 「假如文物会说话」：有浮层就在浮层里问（浮层内自带问答与童声朗读），
-    // 没有纹饰数据的文物仍走原来的全屏对话模态
+    // 「假如文物会说话」：有纹饰数据就进全屏沉浸模态框（左 3D + 右问答），
+    // 没有纹饰数据的文物仍走原来的全屏对话弹窗
     talkBtn.addEventListener("click", () => {
-      if (guide) guide.open("history");
+      if (guide) openModal("history");
       else openTalk();
-    });    talkClose.addEventListener("click", closeTalk);
+    });
+    talkClose.addEventListener("click", closeTalk);
     talkMask.addEventListener("click", (e) => {
       if (e.target === talkMask) closeTalk();
     });

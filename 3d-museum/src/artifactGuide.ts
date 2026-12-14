@@ -52,6 +52,8 @@ export interface GuideOptions {
   onOpenChange?: (open: boolean) => void;
   /** 选中纹饰变化，页面可据此做高亮 */
   onSelect?: (index: number | null) => void;
+  /** 停靠模式：面板固定成一列（全屏模态框右侧），标题不可拖动、不显示收起按钮 */
+  dock?: boolean;
 }
 
 export interface GuideHandle {
@@ -62,6 +64,10 @@ export interface GuideHandle {
   select: (index: number | null) => void;
   focusByName: (name: string) => boolean;
   isOpen: () => boolean;
+  /** 换宿主容器（详情页预览 ⇄ 全屏模态框），聊天记录与选中态保留 */
+  setStage: (el: HTMLElement) => void;
+  /** 整体切成停靠模式 / 恢复浮层模式 */
+  setDock: (on: boolean) => void;
   destroy: () => void;
 }
 
@@ -389,8 +395,9 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, html?: 
 
 export function mountArtifactGuide(opts: GuideOptions): GuideHandle {
   ensureStyle();
-  const { stage, art } = opts;
-  stage.querySelector(".ag-root")?.remove();
+  const { art } = opts;
+  let host = opts.stage;
+  host.querySelector(".ag-root")?.remove();
 
   const theme = themeOf(art.category);
   const root = el("div", "ag-root");
@@ -438,7 +445,8 @@ export function mountArtifactGuide(opts: GuideOptions): GuideHandle {
         <button class="ag-send" type="submit" data-role="send">提问</button>
       </form>
     </aside>`;
-  stage.appendChild(root);
+  host.appendChild(root);
+  if (opts.dock) root.classList.add("ag-dock");
 
   const q = <T extends HTMLElement>(role: string) => root.querySelector(`[data-role="${role}"]`) as T;
 
@@ -514,7 +522,7 @@ export function mountArtifactGuide(opts: GuideOptions): GuideHandle {
   /** 每帧：把锚点投影到屏幕，窄屏做聚合 */
   function layoutMarkers() {
     if (!markerEls.length) return;
-    const w = stage.clientWidth;
+    const w = host.clientWidth;
     const narrow = window.innerWidth <= 820;
     const placed: { x: number; y: number }[] = [];
     let hidden = 0;
@@ -817,6 +825,7 @@ export function mountArtifactGuide(opts: GuideOptions): GuideHandle {
   let dragStart = { x: 0, y: 0 };
 
   head.addEventListener("pointerdown", (ev) => {
+    if (root.classList.contains("ag-dock")) return; // 停靠时面板不可拖
     if ((ev.target as HTMLElement).closest("button")) return;
     dragging = true;
     head.classList.add("dragging");
@@ -825,8 +834,8 @@ export function mountArtifactGuide(opts: GuideOptions): GuideHandle {
   });
   head.addEventListener("pointermove", (ev) => {
     if (!dragging) return;
-    const w = stage.clientWidth;
-    const h = stage.clientHeight;
+    const w = host.clientWidth;
+    const h = host.clientHeight;
     let dx = ev.clientX - dragStart.x;
     let dy = ev.clientY - dragStart.y;
     dx = Math.max(-(w - 220), Math.min(w - 240, dx));
@@ -878,6 +887,8 @@ export function mountArtifactGuide(opts: GuideOptions): GuideHandle {
   panel.addEventListener("pointerdown", (ev) => ev.stopPropagation());
 
   const onKey = (ev: KeyboardEvent) => {
+    // 停靠（全屏模态框）时 Esc 交给页面统一关模态框，这里不再单独收面板
+    if (root.classList.contains("ag-dock")) return;
     if (ev.key === "Escape" && open) {
       ev.stopPropagation();
       if (selected !== null) select(null);
@@ -927,6 +938,20 @@ export function mountArtifactGuide(opts: GuideOptions): GuideHandle {
       return true;
     },
     isOpen: () => open,
+    setStage: (next) => {
+      if (!next || next === host) return;
+      host = next;
+      host.appendChild(root);
+      layoutMarkers();
+    },
+    setDock: (on) => {
+      root.classList.toggle("ag-dock", on);
+      if (on) {
+        panel.style.transform = "";
+        dragOffset = { x: 0, y: 0 };
+      }
+      layoutMarkers();
+    },
     destroy: () => {
       window.removeEventListener("keydown", onKey);
       stopSpeak();

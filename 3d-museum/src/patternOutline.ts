@@ -53,6 +53,7 @@ export interface OutlineHandle {
   /** 手动触发一次重绘（一般不用，内部 rAF 会自己判断） */
   update: () => void;
   resize: () => void;
+  setStage: (el: HTMLElement) => void;
   setActive: (index: number | null) => void;
   /** 让某个纹饰线稿"闪一下"：生长到全亮，1.4 秒后回落到当前选中态 */
   flash: (indexOrName: number | string) => void;
@@ -351,14 +352,15 @@ interface SpotRuntime {
 const EASE_OUT = (t: number) => 1 - Math.pow(1 - t, 3);
 
 export function mountPatternOutline(opts: OutlineOptions): OutlineHandle {
-  const { stage, camera } = opts;
-  stage.querySelector(".po-canvas")?.remove();
+  const { camera } = opts;
+  let host = opts.stage;
+  host.querySelector(".po-canvas")?.remove();
 
   const canvas = document.createElement("canvas");
   canvas.className = "po-canvas";
   canvas.style.cssText =
     "position:absolute; inset:0; width:100%; height:100%; pointer-events:none; z-index:10;";
-  stage.appendChild(canvas);
+  host.appendChild(canvas);
   const ctx = canvas.getContext("2d");
 
   let dpr = Math.min(window.devicePixelRatio || 1, 2.5);
@@ -422,14 +424,14 @@ export function mountPatternOutline(opts: OutlineOptions): OutlineHandle {
     // 打开页面时先让所有线稿安静地长出来一次，视觉上"被点亮"
     spots.forEach((s) => {
       s.progress = 0;
-      s.target = 0.25;
+      s.target = 0.2;
     });
   }
 
   function resize() {
     dpr = Math.min(window.devicePixelRatio || 1, 2.5);
-    cw = Math.max(1, stage.clientWidth);
-    ch = Math.max(1, stage.clientHeight);
+    cw = Math.max(1, host.clientWidth);
+    ch = Math.max(1, host.clientHeight);
     canvas.width = Math.round(cw * dpr);
     canvas.height = Math.round(ch * dpr);
     if (ctx) ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -497,7 +499,7 @@ export function mountPatternOutline(opts: OutlineOptions): OutlineHandle {
     for (const item of drawList) {
       const { s, x, y, scale } = item;
       const isActive = active !== null && spots[active] === s;
-      const targetAlpha = visible ? (isActive ? 1 : 0.25) * fade * item.alpha : 0;
+      const targetAlpha = visible ? (isActive ? 1 : 0.2) * fade * item.alpha : 0;
       if (Math.abs(s.progress - s.target) > 0.001) animating = true;
       s.progress += (s.target - s.progress) * 0.14;
       if (Math.abs(s.target - s.progress) < 0.004) s.progress = s.target;
@@ -596,7 +598,7 @@ export function mountPatternOutline(opts: OutlineOptions): OutlineHandle {
   function setActive(index: number | null) {
     active = index;
     spots.forEach((s, i) => {
-      s.target = i === index ? 1 : 0.25;
+      s.target = i === index ? 1 : 0.2;
     });
     kick();
   }
@@ -613,7 +615,7 @@ export function mountPatternOutline(opts: OutlineOptions): OutlineHandle {
     s.flashUntil = performance.now() + 1400;
     window.setTimeout(() => {
       if (active !== idx) {
-        s.target = 0.25;
+        s.target = 0.2;
         kick();
       }
     }, 1400);
@@ -624,7 +626,7 @@ export function mountPatternOutline(opts: OutlineOptions): OutlineHandle {
     visible = v;
     fade = v ? 1 : 0;
     spots.forEach((s) => {
-      s.target = v ? (active !== null && spots[active] === s ? 1 : 0.25) : 0;
+      s.target = v ? (active !== null && spots[active] === s ? 1 : 0.2) : 0;
     });
     kick();
   }
@@ -658,7 +660,7 @@ export function mountPatternOutline(opts: OutlineOptions): OutlineHandle {
   };
 
   const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(() => resize()) : null;
-  ro?.observe(stage);
+  ro?.observe(host);
   document.addEventListener("visibilitychange", onVisibility);
   window.addEventListener("resize", resize);
 
@@ -666,12 +668,25 @@ export function mountPatternOutline(opts: OutlineOptions): OutlineHandle {
   setSpots(opts.spots);
   kick();
 
+  /** 换宿主容器（详情页预览 ⇄ 全屏模态框左侧舞台），Canvas 跟着搬 */
+  function setStage(next: HTMLElement) {
+    if (!next || next === host) return;
+    ro?.unobserve(host);
+    host = next;
+    host.appendChild(canvas);
+    ro?.observe(host);
+    resize();
+    lastKey = "";
+    kick();
+  }
+
   return {
     update: () => {
       lastKey = "";
       kick();
     },
     resize,
+    setStage,
     setActive,
     flash,
     setVisible,
