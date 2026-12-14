@@ -86,7 +86,7 @@
           </section>
         </div>
       </aside>
-      <button class="signwin-toggle" id="signwin-toggle" type="button" title="手语小窗：接入同学电脑上的手语问答" aria-controls="signwin" aria-expanded="false">手</button>
+      <button class="signwin-toggle" id="signwin-toggle" type="button" title="手语小窗：本地手语数字人问答" aria-controls="signwin" aria-expanded="false">手</button>
       <section class="signwin" id="signwin" aria-label="手语智能问答小窗" hidden>
         <header class="signwin-head">
           <span class="signwin-title">手语智能问答</span>
@@ -100,9 +100,9 @@
           </div>
         </header>
         <div class="signwin-config" id="signwin-config" hidden>
-          <input id="signwin-url" type="text" inputmode="url" placeholder="http://192.168.1.20:8765/tools/output_preview/?embedded=1" autocomplete="off" />
+          <input id="signwin-url" type="text" inputmode="url" placeholder="http://127.0.0.1:8765/?embed=1" autocomplete="off" />
           <button id="signwin-save" type="button">接入</button>
-          <p>填同学电脑的局域网地址。对方需在同一局域网、已启动服务并放行端口；也可在网址后加 <code>?sign=地址</code> 临时指定。</p>
+          <p>默认连本机的手语服务 MuseumSign（127.0.0.1:8765）。换到别的机器时填对方的局域网地址，例如 <code>http://192.168.1.20:8765/?embed=1</code>；也可在网址后加 <code>?sign=地址</code> 临时指定。</p>
         </div>
         <iframe id="signwin-frame" title="手语智能问答" loading="lazy" allow="microphone; camera; autoplay" referrerpolicy="no-referrer"></iframe>
       </section>
