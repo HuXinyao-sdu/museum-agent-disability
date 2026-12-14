@@ -849,6 +849,8 @@ function animate() {
 async function bootstrap() {
   buildMuseumShell();
   initAgentSidebar();
+  // 手语小窗不依赖展品清单，先挂上监听，避免清单/模型加载期间点「手」没反应
+  initSignWindow();
   for (const hall of halls) {
     addSpot([hall.position.x - 5, 6.2, hall.position.z + 5], [hall.position.x, 1.2, hall.position.z], "#ffe2a3");
     addSpot([hall.position.x + 5, 6.2, hall.position.z - 5], [hall.position.x, 1.2, hall.position.z], "#d7ffe2");
@@ -873,7 +875,6 @@ async function bootstrap() {
   exhibits = sortExhibitsForGuide(allArtifacts.map(createExhibit));
   buildSidebar();
   bindEvents();
-  initSignWindow();
   resetGalleryView();
   loadArtifact(exhibits[0]);
   void loadAllArtifacts();

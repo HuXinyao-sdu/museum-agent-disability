@@ -2012,8 +2012,8 @@ h1 {
   position: fixed;
   right: 20px;
   bottom: 20px;
-  width: min(420px, calc(100vw - 40px));
-  height: min(340px, 52vh);
+  width: min(560px, calc(100vw - 40px));
+  height: min(560px, 76vh);
   display: flex;
   flex-direction: column;
   border: 1px solid rgb(241 195 101 / 32%);
@@ -2031,8 +2031,8 @@ h1 {
 }
 
 .signwin.signwin-big {
-  width: min(680px, calc(100vw - 40px));
-  height: min(520px, 74vh);
+  width: min(880px, calc(100vw - 40px));
+  height: min(760px, 88vh);
 }
 
 .signwin-head {
