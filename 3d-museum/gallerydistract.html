@@ -132,7 +132,8 @@
     .pattern-item .p-name { font-size: 15px; color: #fff; letter-spacing: 2px; margin: 0 0 6px; }
     .pattern-item .p-name em { font-style: normal; color: var(--gold); margin-right: 8px; }
     .pattern-item .p-desc { font-size: 13px; line-height: 1.9; color: var(--ink-soft); margin: 0; }
-    .pattern-tip { position: absolute; left: 16px; bottom: 14px; z-index: 5; font-size: 12px; letter-spacing: 2px; color: #8a6a20; background: rgba(255,252,244,0.82); padding: 6px 14px; border-radius: 999px; border: 1px solid rgba(201,169,97,0.5); pointer-events: none; }
+    .pattern-tip { position: absolute; left: 16px; bottom: 14px; z-index: 5; font-size: 12px; letter-spacing: 2px; color: #8a6a20; background: rgba(255,252,244,0.82); padding: 6px 14px; border-radius: 999px; border: 1px solid rgba(201,169,97,0.5); pointer-events: none; transition: opacity .3s ease; }
+    .detail-img:has(.ag-root.open) .pattern-tip { opacity: 0; }
   </style>
 </head>
 <body>
@@ -245,6 +246,7 @@
     import { OrbitControls } from "three/addons/controls/OrbitControls.js";
     import { t, getLang } from "/src/lang.ts";
     import { LENS_ARTS, mountArtifactLens } from "/src/patternLens.ts";
+    import { mountArtifactGuide } from "/src/artifactGuide.ts";
 
     const ARTIFACTS = {
       siyangfangzun: {
@@ -604,6 +606,16 @@
       }
     };
 
+    // 每件文物的主题色（浮层 / 标注点 / 输入框都读它）；不写则按类别自动推断
+    const ART_THEME = {
+      siyangfangzun: "#3E5C4B",            // 青铜 · 墨绿锈色
+      matafeiyan: "#3E5C4B",
+      qingtongniu: "#3E5C4B",
+      handaiqingtongbianzhong: "#3E5C4B",
+      shuochangtaoyong: "#C9B48A",         // 陶俑 · 宣纸米黄
+      zhongshitaocijingtailanpinglu: "#2E5A88", // 珐琅 · 青花蓝
+    };
+
     const id = new URLSearchParams(location.search).get("id") || "siyangfangzun";
     const art = ARTIFACTS[id] || ARTIFACTS.siyangfangzun;
     document.title = art.name + " · 华夏珍宝数字博物馆";
@@ -620,6 +632,12 @@
     // ===== 3D 模型加载 =====
     const container = document.querySelector(".detail-img");
     const loading = document.getElementById("detail-loading");
+    let guideShift = 0;
+    // 浮层实例与其锚点（提前声明，animate 循环里要用）
+    let guide = null;
+    let guideAnchors = [];
+    let guideCenter = null;
+    const guideHistory = [];
 
     const renderer = new THREE.WebGLRenderer({ antialias: true });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -673,10 +691,17 @@
       const height = Math.max(1, container.clientHeight);
       renderer.setSize(width, height, false);
       camera.aspect = width / height;
+      // 纹饰浮层展开时把画面整体左移，让文物不被浮层压住（不改相机位置与控制器）
+      if (guideShift > 0) camera.setViewOffset(width, height, guideShift, 0, width, height);
+      else camera.clearViewOffset();
       camera.updateProjectionMatrix();
     }
     resize();
     window.addEventListener("resize", resize);
+    // 容器尺寸变化（浮层开合、窗口缩放）都要重算画布
+    if (typeof ResizeObserver !== "undefined") {
+      new ResizeObserver(() => resize()).observe(container);
+    }
 
     function fitModelToView(model) {
       const box = new THREE.Box3().setFromObject(model);
@@ -706,18 +731,16 @@
         controls.target.set(0, 1.2, 0);
         controls.update();
         loading.style.display = "none";
-        // 纹饰热点
-        patternSprites.forEach((s) => scene.remove(s));
-        patternSprites.length = 0;
-        addPatternSpots(currentModel, id);
+        // 纹饰讲解 + 问答浮层（3D 锚点）
+        setupGuide(currentModel);
         mountArtifactLens({ container, id, name: art.name });
-        const hasPatterns = (PATTERN_SPOTS[id] || []).length > 0;
+        const hasPatterns = (PATTERN_SPOTS[id] || []).length > 0 || Boolean(LENS_ARTS[id]);
         let hint = document.querySelector(".pattern-tip");
         if (hasPatterns) {
           if (!hint) {
             hint = document.createElement("div");
             hint.className = "pattern-tip";
-            hint.textContent = LENS_ARTS[id] ? "点击右下放大镜 · 查看纹饰细节" : t("g_speak_tip");
+            hint.textContent = "点右侧「纹饰讲解」· 标注随文物转动";
             container.appendChild(hint);
           }
         } else if (hint) {
@@ -734,6 +757,7 @@
       requestAnimationFrame(animate);
       controls.update();
       renderer.render(scene, camera);
+      guide?.update();
     }
     animate();
 
@@ -741,12 +765,21 @@
     // 纹饰数据：pos 为模型包围盒归一化比例 [-1,1]（x右+/左-，y上+/下-，z前+/后-）
     const PATTERN_SPOTS = {
       siyangfangzun: [
-        { name: "卷角羊首", pos: [0.95, 0.72, -0.1], desc: "尊肩四角各铸一只卷角羊首，羊角粗壮盘曲，双目圆睁，造型写实而威严，将动物形象与礼器器型完美结合，是商代青铜铸造的巅峰之作。" },
-        { name: "云雷纹", pos: [0.2, 0.45, 0.85], desc: "器腹与足部满饰云雷纹，以连续回旋的线条构成，象征天地之间流动的云气，是商周青铜器上最基础也最普遍的装饰母题。" },
-        { name: "夔龙纹", pos: [-0.75, 0.2, 0.2], desc: "夔龙是传说中一种独足神龙，纹样以侧视龙形构成，身躯蜿蜒，是商代青铜礼器上常见的动物纹饰，寄寓吉祥与权力。" },
+        { name: "卷角羊首", pos: [0.95, 0.65, 0.2], loc: "尊肩四角", meaning: "羊通「祥」，四羊相背拥合，是商代祭礼上「以羊致祥」的意思", craft: "四角分铸羊首，再与器身合范浇铸，羊角盘曲处的范线至今清晰", desc: "尊肩四角各铸一只卷角羊首，羊角粗壮盘曲、双目圆睁，羊身与器腹融为一体，四羊相背而合，把写实动物与方形礼器焊在一处。" },
+        { name: "云雷纹", pos: [0.2, 0.4, 0.9], loc: "颈部与器腹地纹", meaning: "连绵回旋的云气与雷声，托住上层的羊首与兽面，是「天」的底子", craft: "细阴线刻出方折回旋，线细如发，作主纹的地子，商代称「填地」", desc: "器腹与足部满饰云雷纹，以连续回旋的线条构成，线条随器壁转折，密而不乱。" },
+        { name: "夔龙纹", pos: [-0.85, 0.2, 0.45], loc: "圈足一周", meaning: "夔是独足神龙，一足卷尾，寄寓通天神力与贵族威权", craft: "侧视龙形，身首以浮雕起线，一圈首尾相衔，正好托住整器的重心", desc: "圈足一周饰夔龙纹，龙身侧视蜿蜒，是商代礼器上最常见的动物母题之一。" },
+        { name: "扉棱", pos: [0.0, 0.55, 0.95], loc: "四角与四面中线", meaning: "本为合范留下的范缝，工匠索性把它做成装饰，让厚重的方尊显挺拔", craft: "范缝处加泥条做出齿状棱脊，出范即成，是「工」与「饰」合一的手笔", desc: "器身四角与中线处凸起的棱脊称扉棱，把器表纵向分段，厚重中有峭拔之势。" },
+        { name: "兽面纹", pos: [0.0, -0.05, 0.92], loc: "腹部主纹带", meaning: "双目圆睁、獠牙外露的饕餮，警戒贪食，也镇住器中的酒与祭", craft: "以鼻梁为中轴左右对称起稿，主纹高浮雕，地纹为云雷，层次分明", desc: "腹部的兽面纹是全器视觉中心，双角上卷、巨目逼人，商代青铜礼器上最具威严的母题。" },
+      ],
+      matafeiyan: [
+        { name: "昂首嘶鸣", pos: [0.55, 0.62, 0.55], loc: "马首与颈部", meaning: "昂首作嘶鸣状，是奔马腾空瞬间最提气的一笔，也把「天马」的野劲写足", craft: "头颈与躯干整体范铸，耳、眼、口部另行刻划，鬃毛以平行阴线表现", desc: "马首高扬、张口嘶鸣，颈部转折有力，是全器最有精神的一处。" },
+        { name: "颈鬃", pos: [0.45, 0.78, 0.3], loc: "颈背一列", meaning: "鬃毛迎风扬起，配合腾空的四蹄，强化速度感", craft: "以连续的弧线分组刻出鬃缕，线与线之间留出铜面高光", desc: "颈背上扬的鬃毛被刻成一列弧线，风一动，整匹马就活了。" },
+        { name: "流云纹", pos: [0.1, 0.1, 0.7], loc: "腹侧与前腿之间", meaning: "云气自蹄下流过，暗示马行于天际而非平地", craft: "浅浮雕起线，云头回卷，与飞燕、马身线条统一在一条流动的势里", desc: "马腹与前腿间饰流云纹，云头回卷，把腾空的势托住。" },
+        { name: "后躯卷云纹", pos: [-0.55, 0.15, 0.45], loc: "后腿与臀部", meaning: "后躯以卷云收势，让腾空的重心落在前蹄的飞燕上", craft: "臀部圆转饱满，卷云纹随肌肉走向布置，铸痕打磨极细", desc: "后腿与臀部饰卷云纹，线条顺着肌肉走，收住全身的力。" },
+        { name: "扬尾", pos: [-0.75, 0.35, 0.2], loc: "尾根上扬", meaning: "尾上扬如鞭，是奔马发力时的真实姿态，也是全器动势的收笔", craft: "尾根与躯干一体铸出，尾梢略细，重心因此更稳", desc: "尾巴上扬打卷，与昂起的头形成一条完整的弧线。" },
       ],
       "cn-bronze-gong": [
-        { name: "兽面纹", pos: [0, 0.3, 0.9], desc: "觥腹中央以兽面纹为主纹，双目炯炯、獠牙外露，狰狞中透着威严。兽面纹是商代青铜器最具代表性的纹饰，象征先民对天地神灵的敬畏。" },
+        { name: "兽面纹", pos: [0, 0.3, 0.9], loc: "觥腹中央", meaning: "双目炯炯、獠牙外露，镇住器中的酒，也镇住宴上的秩序", craft: "范铸高浮雕主纹，地纹填云雷，主次分明", desc: "觥腹中央以兽面纹为主纹，双目炯炯、獠牙外露，狰狞中透着威严。兽面纹是商代青铜器最具代表性的纹饰，象征先民对天地神灵的敬畏。" },
         { name: "夔龙纹", pos: [-0.8, 0.1, 0.1], desc: "觥身两侧环绕夔龙纹，龙身细长盘曲，与兽面纹相呼应，构成完整的装饰体系，展现商代工匠范铸工艺的高超水平。" },
         { name: "云雷纹", pos: [0.7, -0.2, 0.5], desc: "底纹满铺云雷纹，回旋线条连绵不断，既烘托主纹的庄重，又赋予器身繁密华丽的质感。" },
       ],
@@ -788,46 +821,158 @@
       ],
     };
 
-    const patternSprites = [];
-    const patternRaycaster = new THREE.Raycaster();
-    const patternPointer = new THREE.Vector2();
+    // ===== 纹饰讲解 + 假如文物会说话（融合浮层 · 3D 锚点跟随） =====
+    // 纹饰数据：pos 为模型包围盒归一化比例 [-1,1]（x 右+/左-，y 上+/下-，z 前+/后-）
+    // 未单独特写的纹饰，用下面的关键词表补「位置 / 寓意 / 工艺」
 
-    function makeSpotSprite(index) {
-      const c = document.createElement("canvas");
-      c.width = 128; c.height = 128;
-      const g = c.getContext("2d");
-      g.clearRect(0, 0, 128, 128);
-      g.beginPath(); g.arc(64, 64, 58, 0, Math.PI * 2);
-      g.fillStyle = "#c9a961"; g.fill();
-      g.lineWidth = 5; g.strokeStyle = "#fff6e0"; g.stroke();
-      g.fillStyle = "#fff"; g.font = "bold 46px Georgia, serif"; g.textAlign = "center"; g.textBaseline = "middle";
-      g.fillText(String(index), 64, 66);
-      const tex = new THREE.CanvasTexture(c);
-      const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
-      const sprite = new THREE.Sprite(mat);
-      sprite.scale.set(0.26, 0.26, 1);
-      return sprite;
+    const LORE = [
+      { k: ["饕餮", "兽面"], loc: "器身主纹带", meaning: "警戒贪食、镇守器中的酒食，也把先民对天地的敬畏铸在金属上", craft: "以鼻梁为中轴左右对称起稿，主纹高浮雕、地纹为云雷，范铸后无需再刻" },
+      { k: ["夔龙", "夔"], loc: "器身或圈足一周", meaning: "夔是独足神龙，一足卷尾，寄寓通天神力与贵族威权", craft: "侧视龙形，身首以浮雕起线，首尾相衔绕器一周" },
+      { k: ["云雷"], loc: "主纹之间的地子", meaning: "回旋的云气与雷声，象征天地之气流动不息", craft: "细阴线刻方折回旋纹填地，衬托上层主纹，密而有序" },
+      { k: ["羊首", "羊"], loc: "尊肩四角", meaning: "羊通「祥」，四羊相背拥合，取「以羊致祥」之意", craft: "四角分铸羊首再与器身合范，羊角盘曲处的范线清晰可辨" },
+      { k: ["扉棱", "棱脊"], loc: "四角与四面中线", meaning: "本是合范留下的范缝，被有意做成装饰，让厚器显挺拔", craft: "范缝处加泥条做齿状棱脊，一次出范即成" },
+      { k: ["乳钉", "枚"], loc: "钟面成组排列", meaning: "不只是装饰，还能改变钟体振动、让泛音集中、音色清亮", craft: "钟体铸出圆钉，与钟壁厚度一同调校音高，是声学与铸造的合谋" },
+      { k: ["龙纹", "五爪龙"], loc: "器心或瓶身主画面", meaning: "龙主水与天，五爪为皇家专属，是权势与祥瑞的最高符号", craft: "青花以钴料勾线晕染，浓淡分出层次，再罩透明釉高温一次烧成" },
+      { k: ["缠枝", "莲"], loc: "器壁通景", meaning: "枝蔓连绵不断，寓意生生不息、子孙绵长", craft: "以「缠枝」骨式连续展开，青花分水技法分出深浅" },
+      { k: ["云纹", "卷云", "流云"], loc: "器身空隙处", meaning: "云气升腾，托出动势，也把画面虚实连成一片", craft: "线条回旋连绵，阴线刻或青花勾染，随器形转折" },
+      { k: ["羽纹", "羽毛"], loc: "器身表层", meaning: "层层羽片，塑造神鸟的威猛与神秘", craft: "平行细线排列成羽，线与线之间留出器表本色" },
+      { k: ["掐丝", "珐琅"], loc: "通体装饰", meaning: "铜丝为骨、釉料为肉，色艳而不褪，是明清宫廷的重器", craft: "先掐铜丝勾出轮廓再填珐琅釉，反复点蓝、烧蓝、磨光、镀金" },
+      { k: ["镶嵌", "错金银"], loc: "器表纹饰带", meaning: "金玉其表，象征富贵与仙道", craft: "器表刻槽后嵌入金丝金片，再打磨平整，与器面齐平" },
+    ];
+
+    function enrichSpot(s) {
+      if (s.loc && s.meaning && s.craft) return s;
+      const hit = LORE.find((l) => l.k.some((k) => s.name.includes(k)));
+      return {
+        ...s,
+        loc: s.loc || hit?.loc || "器身表面",
+        meaning: s.meaning || hit?.meaning || "",
+        craft: s.craft || hit?.craft || "",
+      };
     }
 
-    function addPatternSpots(model, artId) {
-      // 已接入「文物放大镜」的器物改用金线解析层，不再叠加金色光标
-      if (LENS_ARTS[artId]) return;
-      const spots = PATTERN_SPOTS[artId];
-      if (!spots || !spots.length) return;
+    function buildGuideSpots(artId) {
+      const raw = PATTERN_SPOTS[artId];
+      if (raw && raw.length) return raw.map(enrichSpot);
+      // 没有独立纹饰表、但有「放大镜」静帧标注的器物，用标注坐标反推锚点
+      const lens = LENS_ARTS[artId];
+      if (!lens) return [];
+      return lens.spots.map((s) => ({
+        name: s.name,
+        loc: s.kind,
+        meaning: "",
+        craft: "",
+        desc: s.desc,
+        pos: [(s.x - 0.5) * 1.9, (0.5 - s.y) * 1.9, 0.82],
+      }));
+    }
+
+    // ---- 浮层与锚点（状态变量已在上方声明） ----
+
+    function applyGuideShift(open) {
+      if (!open || window.innerWidth <= 820) {
+        guideShift = 0;
+      } else {
+        // 让文物落在浮层左侧剩余区域的中心：把画面左移半个浮层宽
+        const panelW = Math.min(304, Math.max(224, container.clientWidth * 0.48));
+        guideShift = Math.round(panelW / 2);
+      }
+      // 浮层展开时收起底部提示，避免与浮层文字叠在一起
+      const tip = document.querySelector(".pattern-tip");
+      if (tip) tip.style.opacity = open ? "0" : "1";
+      resize();
+    }
+
+    function setupGuide(model) {
+      guide?.destroy();
+      guide = null;
+      guideAnchors = [];
+      guideCenter = null;
+      const spots = buildGuideSpots(id);
+      if (!spots.length) return;
+
       const box = new THREE.Box3().setFromObject(model);
       const size = box.getSize(new THREE.Vector3());
       const center = box.getCenter(new THREE.Vector3());
-      spots.forEach((s, i) => {
-        const sprite = makeSpotSprite(i + 1);
-        sprite.position.set(
-          center.x + size.x * s.pos[0] / 2,
-          center.y + size.y * s.pos[1] / 2,
-          center.z + size.z * s.pos[2] / 2
-        );
-        sprite.userData = { name: s.name, desc: s.desc };
-        scene.add(sprite);
-        patternSprites.push(sprite);
+      guideCenter = center.clone();
+      // pos 是包围盒归一化坐标，glb 的包围盒略大于肉眼所见器身（含底座余量），
+      // 这里把锚点向器身收一点，保证标注贴住釉面/铜面而不是飘在空气里
+      const KX = 0.55;
+      const KY = 0.55;
+      const KZ = 0.45;
+      guideAnchors = spots.map(
+        (s) =>
+          new THREE.Vector3(
+            center.x + (size.x * s.pos[0] * KX) / 2,
+            center.y + (size.y * s.pos[1] * KY) / 2,
+            center.z + (size.z * s.pos[2] * KZ) / 2
+          )
+      );
+
+      const tmpV = new THREE.Vector3();
+      const camV = new THREE.Vector3();
+
+      guide = mountArtifactGuide({
+        stage: container,
+        art: {
+          id,
+          name: art.name,
+          category: art.category,
+          period: art.period,
+          desc: art.desc,
+          museum: art.museum,
+          origin: art.origin,
+          themeColor: ART_THEME[id],
+        },
+        spots,
+        screenOf: (i) => {
+          const anchor = guideAnchors[i];
+          if (!anchor || !guideCenter) return null;
+          const ndc = tmpV.copy(anchor).project(camera);
+          // 背面的点不再显示（用「器心 → 锚点」与「器心 → 相机」的夹角判断）
+          const facing = camV
+            .subVectors(anchor, guideCenter)
+            .normalize()
+            .dot(new THREE.Vector3().subVectors(camera.position, guideCenter).normalize());
+          return {
+            x: (ndc.x * 0.5 + 0.5) * container.clientWidth,
+            y: (-ndc.y * 0.5 + 0.5) * container.clientHeight,
+            visible: facing > 0.06 && ndc.z < 1,
+          };
+        },
+        ask: askArtifact,
+        onOpenChange: applyGuideShift,
       });
+    }
+
+    // 问答：沿用原来的 /api/chat 调用，只把「当前纹饰 + 模式」作为上下文带过去
+    async function askArtifact(question, ctx) {
+      const spot = ctx?.spot;
+      const ctxNote = spot
+        ? `（我正在看的是「${spot.name}」${spot.loc ? "，在" + spot.loc : ""}${spot.meaning ? "，寓意" + spot.meaning : ""}）`
+        : "";
+      const modeNote =
+        ctx?.mode === "history"
+          ? "请用第一人称讲我的年代、用途和流传经历，口语化，120 字以内。"
+          : "请用第一人称讲这道纹饰的来历、寓意和做法，口语化，120 字以内。";
+      const message = `${question}${ctxNote}${modeNote}`;
+      const resp = await fetch("http://localhost:8300/api/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          question: message,
+          message,
+          current_hall: art.name,
+          role: art.name,
+          history: guideHistory,
+        }),
+      });
+      const data = await resp.json();
+      const answer = data.answer || data.reply || "……我这件老物件，一时想不起该怎么说。";
+      guideHistory.push({ role: "user", content: question });
+      guideHistory.push({ role: "assistant", content: answer });
+      if (guideHistory.length > 12) guideHistory.splice(0, guideHistory.length - 12);
+      return answer;
     }
 
     const patternPanel = document.getElementById("pattern-panel");
@@ -849,11 +994,15 @@
       patternPanel.classList.remove("open");
     }
 
-    // 文物放大镜：点击金线热区时，把释义送进右侧纹饰面板（不遮挡文物）
+    // 文物放大镜（静帧金线热区）：优先并入新浮层，找不到同名纹饰时退回旧抽屉
     window.__lensPanelHooked = true;
     window.addEventListener("lens-spot", (ev) => {
       const s = ev.detail;
       if (!s) return;
+      if (guide && guide.focusByName(s.name)) {
+        guide.open("pattern");
+        return;
+      }
       patternPanelBody.innerHTML = "";
       const item = document.createElement("div");
       item.className = "pattern-item";
@@ -864,23 +1013,11 @@
       patternPanel.classList.add("open");
     });
 
-    renderer.domElement.addEventListener("pointerdown", (e) => {
-      if (!patternSprites.length) return;
-      const rect = renderer.domElement.getBoundingClientRect();
-      patternPointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
-      patternPointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
-      patternRaycaster.setFromCamera(patternPointer, camera);
-      const hits = patternRaycaster.intersectObjects(patternSprites, false);
-      if (hits.length) {
-        e.stopPropagation();
-        const spots = PATTERN_SPOTS[id] || [];
-        openPatternPanel(spots, art.name);
-      }
-    });
     document.getElementById("pattern-panel-close").addEventListener("click", closePatternPanel);
     // 调试钩子（便于功能验证，正式使用不受影响）
     window.__openPattern = openPatternPanel;
     window.__closePattern = closePatternPanel;
+    window.__guide = () => guide;
 
     // ===== 假如文物会说话 对话功能 =====
     const talkMask = document.getElementById("artifact-chat-mask");
@@ -999,8 +1136,12 @@
       talkBusy = false;
     }
 
-    talkBtn.addEventListener("click", openTalk);
-    talkClose.addEventListener("click", closeTalk);
+    // 「假如文物会说话」：有浮层就在浮层里问（浮层内自带问答与童声朗读），
+    // 没有纹饰数据的文物仍走原来的全屏对话模态
+    talkBtn.addEventListener("click", () => {
+      if (guide) guide.open("history");
+      else openTalk();
+    });    talkClose.addEventListener("click", closeTalk);
     talkMask.addEventListener("click", (e) => {
       if (e.target === talkMask) closeTalk();
     });
