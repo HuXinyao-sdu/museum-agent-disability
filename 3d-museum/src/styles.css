@@ -2199,12 +2199,19 @@ h1 {
 
 .news-card {
   display: flex;
-  gap: 14px;
+  flex-direction: column;
+  gap: 10px;
   padding: 12px;
   border: 1px solid rgba(216, 178, 106, 0.34);
   border-radius: 10px;
   background: linear-gradient(158deg, rgba(33, 24, 13, 0.94), rgba(15, 11, 7, 0.96));
   box-shadow: 0 12px 30px rgba(0, 0, 0, 0.38), inset 0 0 0 1px rgba(255, 226, 176, 0.04);
+}
+
+/* 海报与文字并排放在上半部分，片中的那句话单独落在短片下方 */
+.news-main {
+  display: flex;
+  gap: 14px;
 }
 
 .news-poster {
@@ -2301,7 +2308,9 @@ h1 {
 }
 
 .news-line {
-  margin: 3px 0 0;
+  margin: 0;
+  padding-top: 9px;
+  border-top: 1px solid rgba(216, 178, 106, 0.16);
   font-size: 12px;
   line-height: 1.6;
   color: rgba(240, 228, 204, 0.8);
@@ -2371,7 +2380,7 @@ h1 {
 }
 
 @media (max-width: 560px) {
-  .news-card {
+  .news-main {
     flex-direction: column;
   }
 

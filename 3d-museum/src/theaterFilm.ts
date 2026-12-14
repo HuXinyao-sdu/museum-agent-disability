@@ -652,20 +652,22 @@ export async function attachFilmMode(args: {
     const charImg = film.character?.img ? shotUrl(film.character.img) : "";
     mount.innerHTML = `
       <div class="news-card">
-        <button class="news-poster" type="button" data-role="news-play" ${poster ? `style="background-image:url('${poster}')"` : ""}>
-          <span class="news-play-dot">▶</span>
-          <span class="news-poster-tag">插播 · 历史传讯</span>
-        </button>
-        <div class="news-body">
-          <div class="news-kicker"><i></i>插播一条历史传讯</div>
-          <h3 class="news-title">${escapeHtml(film.title)}</h3>
-          <p class="news-meta">${escapeHtml(film.artifactName)} · ${escapeHtml(film.era)}</p>
-          <p class="news-line">${escapeHtml(film.shots[0]?.caption ?? "")}</p>
-          <div class="news-foot">
-            <button class="news-play-btn" type="button" data-role="news-play2">▶ 播放短片 · ${fmtSec(film.full?.duration ?? 0)}</button>
-            ${charImg ? `<span class="news-cast" style="background-image:url('${charImg}')" title="${escapeHtml(film.character?.name ?? "")}"></span>` : ""}
+        <div class="news-main">
+          <button class="news-poster" type="button" data-role="news-play" ${poster ? `style="background-image:url('${poster}')"` : ""}>
+            <span class="news-play-dot">▶</span>
+            <span class="news-poster-tag">插播 · 历史传讯</span>
+          </button>
+          <div class="news-body">
+            <div class="news-kicker"><i></i>插播一条历史传讯</div>
+            <h3 class="news-title">${escapeHtml(film.title)}</h3>
+            <p class="news-meta">${escapeHtml(film.artifactName)} · ${escapeHtml(film.era)}</p>
+            <div class="news-foot">
+              <button class="news-play-btn" type="button" data-role="news-play2">▶ 播放短片 · ${fmtSec(film.full?.duration ?? 0)}</button>
+              ${charImg ? `<span class="news-cast" style="background-image:url('${charImg}')" title="${escapeHtml(film.character?.name ?? "")}"></span>` : ""}
+            </div>
           </div>
         </div>
+        <p class="news-line">${escapeHtml(film.shots[0]?.caption ?? "")}</p>
       </div>`;
     mount.hidden = false;
     mount.querySelectorAll<HTMLButtonElement>('[data-role^="news-play"]').forEach((b) => {
