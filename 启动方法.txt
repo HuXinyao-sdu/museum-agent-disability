@@ -1,4 +1,40 @@
-  启动方法(以后自己操作):
-  cd 3d-museum
-  npm install   # 首次或依赖有变化时
-  npm run dev
+启动方法（换电脑 / 给同学演示时照这个顺序做）
+
+一、第一次在新电脑上准备（只做一次）
+1. 装 Python 3.12（64 位）。安装时勾选 "Add python.exe to PATH"，并保留 Python Launcher（py）。
+2. 装 Node.js 18 或更高版本。
+3. 拿到整个项目文件夹（git clone 或直接拷贝）。路径尽量用英文、不要有空格；中文路径本机能跑，但不保证每台机器都行。
+4. 装手语服务依赖：进入 MuseumSign 文件夹，双击 setup.bat。
+   它会自动创建 .venv、安装 requirements.txt、准备动作素材，需要联网，第一次大概几分钟。
+   看到 "Ready. Run start.bat to open MuseumSign." 才算成功。
+5. 装前端依赖：进入 3d-museum 文件夹，执行 npm install（只需要一次）。
+
+二、每次演示的启动顺序（三个窗口）
+1. 窗口 A：双击 MuseumSign\start.bat
+   等它打印「本地手语问答页面：http://127.0.0.1:8765/」，这个窗口不能关。
+2. 窗口 B：进入 3d-museum，执行 npm run dev
+   打开 http://127.0.0.1:5173/hall.html
+3. 窗口 C（可选，古人对话 / 儿童动画要用）：
+   进入 3d-museum\agent\museum-agent，执行 python server.py（端口 8300）。
+   只演示手语讲解的话，这一步可以不做。
+
+三、为什么抽屉里显示「未连接」
+抽屉打开时会请求手语服务的 /api/v1/health 探活，连不上就显示未连接。逐个排查：
+1. start.bat 窗口根本没开，或者开了一下又关掉了 —— 服务就是那个黑窗口，关掉等于停服务。
+2. 双击 start.bat 直接闪退：多半是没跑 setup.bat，.venv 不存在（新电脑上 .venv 不会跟着 git 过来）。
+3. 窗口里报 ModuleNotFoundError：依赖没装全，重新跑一次 setup.bat。
+4. 窗口里报 Address already in use / 端口被占用：8765 被别的程序占了，先关掉它；或者你已经开过一个手语服务，直接用那个即可。
+5. 服务还在启动中：Python 端要导入 opencv / mediapipe / jax，慢机器要十几秒。新版抽屉会自动重试 25 秒并显示「等待服务启动 x/10」，服务起来后它会自己连上并刷新画面，不用手动点。
+6. 地址被改过：点抽屉里的齿轮 ⚙，把地址改回 http://127.0.0.1:8765/?embed=1 再保存。
+7. 同学用另一台电脑访问你的页面：iframe 里的 127.0.0.1 指的是观看者自己的电脑，需要用手语服务的局域网启动方式（MuseumSign\start_lan.bat），再用 ⚙ 填你这台的局域网地址。
+
+四、哪些东西不在 git 仓库里（所以要重新装）
+1. MuseumSign\.venv —— Python 虚拟环境，跟机器绑定，必须在目标机器上重新跑 setup.bat。
+2. MuseumSign\outputs —— 每次提问现场生成的 .glb 手语动画，不入库，问一次生成一次。
+3. 3d-museum\node_modules —— 前端依赖，npm install 生成。
+4. MuseumSign\.env —— 大模型 Key，只在本地；不配也能用，走内置知识库回答。
+
+五、自检三条（出问题先跑这个）
+1. 手语服务活着吗：浏览器打开 http://127.0.0.1:8765/api/v1/health ，能看到 JSON 就正常。
+2. 前端活着吗：浏览器打开 http://127.0.0.1:5173/hall.html ，能进 3D 展厅就正常。
+3. 端口有没有被占：netstat -ano | findstr :8765

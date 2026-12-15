@@ -50,6 +50,15 @@ export function initSignPane(): void {
   let currentUrl = readConfiguredUrl();
   let loadTimer = 0;
   let probeToken = 0;
+  let probeTimer = 0;
+  let frameLoaded = false;
+  let sawProbeFail = false;
+
+  // 服务刚启动时 Python 端要导入 opencv / mediapipe / jax，慢机器上要十几秒才监听端口，
+  // 所以探活失败不立刻判死，按间隔重试；期间状态显示「等待服务启动」。
+  const MAX_PROBE = 10;
+  const PROBE_INTERVAL_MS = 2500;
+  const FAIL_TEXT = "未连接：先在 MuseumSign 里运行 start.bat";
 
   const setStatus = (state: "idle" | "loading" | "ok" | "fail", text: string) => {
     status.dataset.state = state;
@@ -58,7 +67,7 @@ export function initSignPane(): void {
   };
 
   // 顺手问一下手语服务的健康接口：投屏时能一眼看出是「服务没起」还是「地址填错」
-  const probe = (url: string) => {
+  const probe = (url: string, attempt = 0) => {
     let origin = "";
     try {
       origin = new URL(url).origin;
@@ -67,36 +76,62 @@ export function initSignPane(): void {
       return;
     }
     const token = ++probeToken;
+    window.clearTimeout(probeTimer);
     const controller = new AbortController();
     const timer = window.setTimeout(() => controller.abort(), 3000);
     fetch(`${origin}/api/v1/health`, { mode: "no-cors", cache: "no-store", signal: controller.signal })
       .then(() => {
         window.clearTimeout(timer);
-        if (token === probeToken) setStatus("ok", "已连接");
+        if (token !== probeToken) return;
+        setStatus("ok", "已连接");
+        // 服务是启动后才起来的：iframe 之前大概率加载失败，自动补一次
+        if (!frameLoaded && sawProbeFail) {
+          sawProbeFail = false;
+          reloadFrame();
+        }
       })
       .catch(() => {
         window.clearTimeout(timer);
-        if (token === probeToken) setStatus("fail", "未启动，先运行 MuseumSign/start.bat");
+        if (token !== probeToken) return;
+        sawProbeFail = true;
+        if (attempt + 1 < MAX_PROBE) {
+          setStatus("loading", `等待服务启动 ${attempt + 1}/${MAX_PROBE}`);
+          probeTimer = window.setTimeout(() => probe(url, attempt + 1), PROBE_INTERVAL_MS);
+          return;
+        }
+        setStatus("fail", FAIL_TEXT);
       });
   };
 
-  const loadFrame = (url: string) => {
+  // 重新加载 iframe（先清空 src，保证同地址也会真的重新请求）
+  const reloadFrame = () => {
+    if (!currentUrl) return;
+    frame.removeAttribute("src");
+    window.setTimeout(() => {
+      frameLoaded = false;
+      frame.src = currentUrl;
+    }, 30);
+  };
+
+  const loadFrame = (url: string, options: { probe?: boolean } = {}) => {
     if (!url) {
       setStatus("idle", "未配置地址");
       return;
     }
     currentUrl = url;
+    frameLoaded = false;
     setStatus("loading", "连接中…");
     window.clearTimeout(loadTimer);
     loadTimer = window.setTimeout(() => {
-      if (status.dataset.state === "loading") setStatus("fail", "加载超时，检查地址与服务");
-    }, 8000);
+      if (status.dataset.state === "loading") setStatus("fail", FAIL_TEXT);
+    }, 12000);
     frame.src = url;
-    probe(url);
+    if (options.probe !== false) probe(url);
   };
 
   const ensureLoaded = () => {
-    if (frame.getAttribute("src") !== currentUrl) loadFrame(currentUrl);
+    // 之前加载失败过就重来一次，而不只是探活
+    if (frame.getAttribute("src") !== currentUrl || !frameLoaded) loadFrame(currentUrl);
     else probe(currentUrl);
   };
 
@@ -111,7 +146,9 @@ export function initSignPane(): void {
 
   frame.addEventListener("load", () => {
     window.clearTimeout(loadTimer);
-    if (frame.getAttribute("src") && status.dataset.state !== "ok") setStatus("ok", "已连接");
+    if (!frame.getAttribute("src")) return;
+    frameLoaded = true;
+    if (status.dataset.state !== "ok") setStatus("ok", "已连接");
   });
 
   save.addEventListener("click", () => {
