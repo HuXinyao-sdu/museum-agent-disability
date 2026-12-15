@@ -587,8 +587,8 @@
           华夏珍宝数字博物馆是山东大学人工智能学院《智识千面·有声无界》课程项目，
           面向无障碍博物馆场景构建的数字化服务平台。项目以 3D 数字展厅为核心，
           复现四羊方尊、马踏飞燕、击鼓说唱陶俑、景泰蓝瓶炉等数十件馆藏珍品，
-          并配套文物图鉴、智能导览讲解、历史人物跨时空对话、"假如文物会说话"、
-          皮影小剧场等 AI 交互模块，探索"科技 + 文博"的沉浸式观展体验。
+          并配套文物图鉴、手语数字人讲解、历史人物跨时空对话、文物线索电影化短片、
+          皮影小剧场等模块，探索"科技 + 文博"的沉浸式观展体验。
         </p>
       </div>
     </section>
@@ -605,6 +605,10 @@
           <p data-i18n="f2_body">牛皮纸风格的高清图鉴，按主题分类浏览全部馆藏，逐件呈现文物高清画面、纹饰细节与介绍，支持左右箭头切换欣赏。</p>
         </div>
         <div class="feature">
+          <b data-i18n="f6_title">手语智能讲解</b>
+          <p data-i18n="f6_body">面向听障观众的 3D 数字人讲解：提问后由骨骼驱动的数字人打出中文手语，同步给出词条顺序与讲解全文，字幕独立成栏不遮挡人物；手语动作库全部在本地，断网也能讲。</p>
+        </div>
+        <div class="feature">
           <b data-i18n="f3_title">智能导航讲解</b>
           <p data-i18n="f3_body">悬浮讲解小助手随时可唤，支持引导讲解、实时推荐问题、古文/白话切换，带你认识这座博物馆。</p>
         </div>
@@ -613,16 +617,12 @@
           <p data-i18n="f4_body">与十余位历史人物实时问答，听他们以第一人称讲述身世、时代与心声，人物音色贴合身份形象。</p>
         </div>
         <div class="feature">
-          <b data-i18n="f5_title">假如文物会说话</b>
-          <p data-i18n="f5_body">每一件文物都拥有自己的"人格"与记忆，可与其展开第一人称对话，听文物自述身世，向文物提问。</p>
+          <b data-i18n="f7_title">皮影小剧场</b>
+          <p data-i18n="f7_body">两位历史人物围绕文物展开对话讲解，皮影戏风格人物剪影，配合文物背景剪影与语音朗读，像看一场儿童皮影戏。</p>
         </div>
         <div class="feature">
-          <b data-i18n="f6_title">皮影小剧场</b>
-          <p data-i18n="f6_body">两位历史人物围绕文物展开对话讲解，皮影戏风格人物剪影，配合文物背景剪影与语音朗读，像看一场儿童皮影戏。</p>
-        </div>
-        <div class="feature">
-          <b data-i18n="f7_title">无障碍体验</b>
-          <p data-i18n="f7_body">项目面向视障、听障等特殊人群设计：语音朗读文物介绍、键盘漫游操作、清晰的操作指南与简洁的界面，让参观无边界。</p>
+          <b data-i18n="f5_title">历史影像短片</b>
+          <p data-i18n="f5_body">以文物为线索的电影化短片：《踏燕而行》五镜成片，展厅内整屏放映、镜头交叉淡切，退出即回到原位，把器物背后的时代演给人看。</p>
         </div>
         <div class="feature">
           <b data-i18n="f8_title">中英文双语</b>
@@ -671,11 +671,11 @@
       <ul class="tech-list">
         <li><b data-i18n="t1_label">前端</b> <span data-i18n="t1_body">Vite + TypeScript，单页应用架构，首页 / 展厅 / 图鉴 / 关于我们多页面路由</span></li>
         <li><b data-i18n="t2_label">3D 渲染</b> <span data-i18n="t2_body">Three.js + GLB 模型资产，自适应分辨率与阴影优化，保障大场景流畅度</span></li>
-        <li><b data-i18n="t3_label">后端服务</b> <span data-i18n="t3_body">Python FastAPI（museum-agent），承载知识库检索与问答</span></li>
+        <li><b data-i18n="t3_label">后端服务</b> <span data-i18n="t3_body">Python 标准库 HTTP 服务（零第三方依赖），承载知识库检索、角色对话与剧本生成</span></li>
         <li><b data-i18n="t4_label">AI 大模型</b> <span data-i18n="t4_body">智谱 GLM-4-Flash 大模型驱动，角色化人设与多轮对话，支持儿童剧剧本生成</span></li>
         <li><b data-i18n="t5_label">语音合成</b> <span data-i18n="t5_body">浏览器内置 TTS，按人物身份匹配音色（帝王低沉、文人飘逸、僧人沉稳等）</span></li>
         <li><b data-i18n="t6_label">知识库</b> <span data-i18n="t6_body">结构化 JSON 知识库（文物条目、历史人物条目、主题展区条目），支持检索增强回答</span></li>
-        <li><b data-i18n="t7_label">无障碍</b> <span data-i18n="t7_body">键盘操作、语音朗读、推荐问题引导、操作指南可视化等</span></li>
+        <li><b data-i18n="t7_label">无障碍</b> <span data-i18n="t7_body">手语数字人讲解、独立字幕栏、语音朗读文物介绍、键盘漫游与清晰的操作指南，兼顾听障与视障观众</span></li>
         <li><b data-i18n="t8_label">双语</b> <span data-i18n="t8_body">中英文双语切换，全站文案支持中英双语展示</span></li>
       </ul>
     </section>
