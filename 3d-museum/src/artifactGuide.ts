@@ -8,6 +8,8 @@
  * - 桌面端停靠 3D 区域右侧（由调用方配合相机 setViewOffset 把模型让到左边），窄屏自动变底部抽屉。
  */
 
+import { narrationUtteranceWith, pickNarrationVoice, warmVoices } from "./voice";
+
 export interface GuideSpot {
   name: string;
   /** 位置，如「尊肩四角」 */
@@ -738,61 +740,7 @@ export function mountArtifactGuide(opts: GuideOptions): GuideHandle {
     });
   }
 
-  /* ---------------- 语音（自然口播，不用播音腔；随文字边打边说） ---------------- */
-
-  // 音色偏好：先找偏「日常说话」的神经音，再退到普通中文音色
-  const VOICE_PREFER = [
-    /Xiaoxiao/i, /Xiaoyi/i, /Xiaomo/i, /Xiaorui/i, /Xiaoshuang/i, /Xiaochen/i,
-    /Xiaohan/i, /Xiaozhen/i, /Yunjian/i, /Yunye/i, /Yunxia/i, /Tingting/i, /Meijia/i, /Google/i,
-  ];
-  // 明确回避：新闻播报腔、念稿感强的男声，以及老一代机械合成音
-  const VOICE_AVOID = [
-    /Yunxi/i, /Yunyang/i, /Kangkang/i, /Yaoyao/i, /Huihui/i, /Lili/i,
-    /News/i, /Announcer/i, /Narrat/i, /新闻|播报|播音|朗读/i,
-  ];
-
-  let narratorVoice: SpeechSynthesisVoice | null = null;
-  let voiceListKey = "";
-  let voiceEventsBound = false;
-
-  function pickNarratorVoice(): SpeechSynthesisVoice | null {
-    if (!("speechSynthesis" in window)) return null;
-    if (!voiceEventsBound) {
-      voiceEventsBound = true;
-      // 系统音色是异步加载的，加载完清一次缓存重新挑
-      window.speechSynthesis.addEventListener?.("voiceschanged", () => {
-        voiceListKey = "";
-      });
-    }
-    const all = window.speechSynthesis.getVoices();
-    if (!all.length) return null;
-    const zh = all.filter((v) => /^zh|Chinese/i.test(v.lang));
-    const pool = zh.length ? zh : all;
-    const key = pool.map((v) => v.name).join("|");
-    if (key === voiceListKey && narratorVoice) return narratorVoice;
-    voiceListKey = key;
-
-    let best: SpeechSynthesisVoice = pool[0];
-    let bestScore = -Infinity;
-    for (const v of pool) {
-      let score = 0;
-      if (/zh[-_]CN/i.test(v.lang)) score += 3;
-      VOICE_PREFER.forEach((re, i) => {
-        if (re.test(v.name)) score += 24 - i;
-      });
-      VOICE_AVOID.forEach((re) => {
-        if (re.test(v.name)) score -= 50;
-      });
-      if (/Natural|Neural|Online/i.test(v.name)) score += 8; // 神经音更像真人
-      if (v.localService) score += 2; // 本地音不抖、不受网络影响
-      if (score > bestScore) {
-        bestScore = score;
-        best = v;
-      }
-    }
-    narratorVoice = best;
-    return narratorVoice;
-  }
+  /* ---------------- 语音（音色统一见 src/voice.ts；一段话只锁一把嗓子，随文字边打边说） ---------------- */
 
   /** 按句末标点切句，并记下每句在全文里的结束位置（用来跟着打字进度开口） */
   function sentenceSpans(clean: string): { text: string; end: number }[] {
@@ -821,23 +769,21 @@ export function mountArtifactGuide(opts: GuideOptions): GuideHandle {
   }
 
   let narrToken = 0;
-  const narrQueue: string[] = [];
+  const narrQueue: { text: string; voice: SpeechSynthesisVoice | null }[] = [];
   let narrBusy = false;
 
-  function speakOne(text: string, token: number): Promise<void> {
+  function speakOne(text: string, token: number, voice: SpeechSynthesisVoice | null): Promise<void> {
     return new Promise((resolve) => {
       if (token !== narrToken || !("speechSynthesis" in window)) {
         resolve();
         return;
       }
-      const u = new SpeechSynthesisUtterance(text);
-      u.lang = "zh-CN";
-      // 自然口播：接近日常对话的语速，音高不下压也不抬高，避免播音腔
-      u.pitch = 1;
-      u.rate = 0.92;
-      u.volume = 1;
-      const v = pickNarratorVoice();
-      if (v) u.voice = v;
+      // 音色、语速、音高统一由 src/voice.ts 决定；这里的 voice 是本段锁定好的那一把嗓子
+      const u = narrationUtteranceWith(text, voice);
+      if (!u) {
+        resolve();
+        return;
+      }
       // 兜底：某些环境（无可用音色 / 被浏览器策略卡住）不会派发 end 事件，
       // 用估算时长兜一下，避免整条队列停住
       const guard = window.setTimeout(() => resolve(), Math.max(2000, text.length * 220) + 4000);
@@ -856,24 +802,30 @@ export function mountArtifactGuide(opts: GuideOptions): GuideHandle {
     narrBusy = true;
     try {
       while (narrQueue.length && token === narrToken) {
-        const seg = narrQueue.shift() as string;
-        await speakOne(seg, token);
+        const seg = narrQueue.shift() as { text: string; voice: SpeechSynthesisVoice | null };
+        await speakOne(seg.text, token, seg.voice);
       }
     } finally {
       narrBusy = false;
     }
   }
 
-  function enqueueNarration(seg: string, token: number) {
+  function enqueueNarration(seg: string, token: number, voice: SpeechSynthesisVoice | null) {
     if (!seg.trim()) return;
-    narrQueue.push(seg);
+    narrQueue.push({ text: seg, voice });
     void drainNarration(token);
   }
 
-  /** 边打字边念：第一句在文字露头前就开口，后面的句子随打字进度续上 */
-  function narrate(bubble: HTMLElement, raw: string): Promise<void> {
+  /**
+   * 边打字边念：第一句在文字露头前就开口，后面的句子随打字进度续上。
+   * 关键：整段回答只挑一次音色并锁死，避免同一段话前后换嗓音。
+   */
+  async function narrate(bubble: HTMLElement, raw: string): Promise<void> {
     const clean = raw.replace(/\s+/g, " ").trim();
     if (!voiceOn || !("speechSynthesis" in window)) return typeOut(bubble, clean);
+    // 音色列表可能还没加载完，先等一下就绪，再锁定这一把嗓子
+    await warmVoices();
+    const voice = pickNarrationVoice();
     const spans = sentenceSpans(clean);
     const token = ++narrToken;
     narrQueue.length = 0;
@@ -883,12 +835,12 @@ export function mountArtifactGuide(opts: GuideOptions): GuideHandle {
       /* ignore */
     }
     // 先把第一句送进队列，别等整段文字输出完
-    if (spans[0]) enqueueNarration(spans[0].text, token);
+    if (spans[0]) enqueueNarration(spans[0].text, token, voice);
     let next = 1;
     return typeOut(bubble, clean, {
       onChar: (shown) => {
         while (next < spans.length && shown >= spans[next - 1].end) {
-          enqueueNarration(spans[next].text, token);
+          enqueueNarration(spans[next].text, token, voice);
           next += 1;
         }
       },
