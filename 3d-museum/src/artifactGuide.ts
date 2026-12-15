@@ -712,13 +712,18 @@ export function mountArtifactGuide(opts: GuideOptions): GuideHandle {
     if (Number.isFinite(i)) select(i);
   });
 
-  function typeOut(bubble: HTMLElement, text: string): Promise<void> {
+  function typeOut(
+    bubble: HTMLElement,
+    text: string,
+    hooks?: { onChar?: (shown: number) => void },
+  ): Promise<void> {
     return new Promise((resolve) => {
       let i = 0;
       const step = () => {
         i += 1;
         bubble.textContent = text.slice(0, i);
         scrollBodyToEnd();
+        hooks?.onChar?.(i);
         if (i >= text.length) {
           bubble.innerHTML = highlight(text);
           typingTimer = null;
@@ -733,28 +738,166 @@ export function mountArtifactGuide(opts: GuideOptions): GuideHandle {
     });
   }
 
-  /* ---------------- 语音（活泼的童声，偏高音、无性别感） ---------------- */
+  /* ---------------- 语音（自然口播，不用播音腔；随文字边打边说） ---------------- */
 
-  function speak(text: string) {
-    if (!voiceOn || !("speechSynthesis" in window)) return;
-    try {
-      window.speechSynthesis.cancel();
-      const u = new SpeechSynthesisUtterance(text.replace(/\s+/g, " ").slice(0, 220));
+  // 音色偏好：先找偏「日常说话」的神经音，再退到普通中文音色
+  const VOICE_PREFER = [
+    /Xiaoxiao/i, /Xiaoyi/i, /Xiaomo/i, /Xiaorui/i, /Xiaoshuang/i, /Xiaochen/i,
+    /Xiaohan/i, /Xiaozhen/i, /Yunjian/i, /Yunye/i, /Yunxia/i, /Tingting/i, /Meijia/i, /Google/i,
+  ];
+  // 明确回避：新闻播报腔、念稿感强的男声，以及老一代机械合成音
+  const VOICE_AVOID = [
+    /Yunxi/i, /Yunyang/i, /Kangkang/i, /Yaoyao/i, /Huihui/i, /Lili/i,
+    /News/i, /Announcer/i, /Narrat/i, /新闻|播报|播音|朗读/i,
+  ];
+
+  let narratorVoice: SpeechSynthesisVoice | null = null;
+  let voiceListKey = "";
+  let voiceEventsBound = false;
+
+  function pickNarratorVoice(): SpeechSynthesisVoice | null {
+    if (!("speechSynthesis" in window)) return null;
+    if (!voiceEventsBound) {
+      voiceEventsBound = true;
+      // 系统音色是异步加载的，加载完清一次缓存重新挑
+      window.speechSynthesis.addEventListener?.("voiceschanged", () => {
+        voiceListKey = "";
+      });
+    }
+    const all = window.speechSynthesis.getVoices();
+    if (!all.length) return null;
+    const zh = all.filter((v) => /^zh|Chinese/i.test(v.lang));
+    const pool = zh.length ? zh : all;
+    const key = pool.map((v) => v.name).join("|");
+    if (key === voiceListKey && narratorVoice) return narratorVoice;
+    voiceListKey = key;
+
+    let best: SpeechSynthesisVoice = pool[0];
+    let bestScore = -Infinity;
+    for (const v of pool) {
+      let score = 0;
+      if (/zh[-_]CN/i.test(v.lang)) score += 3;
+      VOICE_PREFER.forEach((re, i) => {
+        if (re.test(v.name)) score += 24 - i;
+      });
+      VOICE_AVOID.forEach((re) => {
+        if (re.test(v.name)) score -= 50;
+      });
+      if (/Natural|Neural|Online/i.test(v.name)) score += 8; // 神经音更像真人
+      if (v.localService) score += 2; // 本地音不抖、不受网络影响
+      if (score > bestScore) {
+        bestScore = score;
+        best = v;
+      }
+    }
+    narratorVoice = best;
+    return narratorVoice;
+  }
+
+  /** 按句末标点切句，并记下每句在全文里的结束位置（用来跟着打字进度开口） */
+  function sentenceSpans(clean: string): { text: string; end: number }[] {
+    const spans: { text: string; end: number }[] = [];
+    const re = /[。！？!?；;…\n]/g;
+    let last = 0;
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(clean))) {
+      spans.push({ text: clean.slice(last, m.index + 1), end: m.index + 1 });
+      last = m.index + 1;
+    }
+    if (last < clean.length) spans.push({ text: clean.slice(last), end: clean.length });
+
+    // 太碎的句子并到前一句：一句一句蹦会像念稿，合并后更像人在说话
+    const bare = (s: string) => s.replace(/[^\u4e00-\u9fa5A-Za-z0-9]/g, "").length;
+    const merged: { text: string; end: number }[] = [];
+    for (const s of spans) {
+      const prev = merged[merged.length - 1];
+      if (prev && (bare(s.text) < 8 || bare(prev.text) < 6)) {
+        merged[merged.length - 1] = { text: prev.text + s.text, end: s.end };
+      } else {
+        merged.push({ text: s.text, end: s.end });
+      }
+    }
+    return merged;
+  }
+
+  let narrToken = 0;
+  const narrQueue: string[] = [];
+  let narrBusy = false;
+
+  function speakOne(text: string, token: number): Promise<void> {
+    return new Promise((resolve) => {
+      if (token !== narrToken || !("speechSynthesis" in window)) {
+        resolve();
+        return;
+      }
+      const u = new SpeechSynthesisUtterance(text);
       u.lang = "zh-CN";
-      // 活泼的童声：音高抬高但不用少女音色，听起来是无性别的小孩
-      u.pitch = 1.45;
-      u.rate = 1.04;
-      u.volume = 0.95;
-      const zh = window.speechSynthesis.getVoices().filter((v) => /zh|Chinese/i.test(v.lang));
-      const pick = zh.find((v) => /Xiaoyi|Yunxia|Xiaohan|Huihui/i.test(v.name)) || zh[0];
-      if (pick) u.voice = pick;
+      // 自然口播：接近日常对话的语速，音高不下压也不抬高，避免播音腔
+      u.pitch = 1;
+      u.rate = 0.92;
+      u.volume = 1;
+      const v = pickNarratorVoice();
+      if (v) u.voice = v;
+      // 兜底：某些环境（无可用音色 / 被浏览器策略卡住）不会派发 end 事件，
+      // 用估算时长兜一下，避免整条队列停住
+      const guard = window.setTimeout(() => resolve(), Math.max(2000, text.length * 220) + 4000);
+      const done = () => {
+        window.clearTimeout(guard);
+        resolve();
+      };
+      u.onend = done;
+      u.onerror = done;
       window.speechSynthesis.speak(u);
-    } catch {
-      /* ignore */
+    });
+  }
+
+  async function drainNarration(token: number) {
+    if (narrBusy) return;
+    narrBusy = true;
+    try {
+      while (narrQueue.length && token === narrToken) {
+        const seg = narrQueue.shift() as string;
+        await speakOne(seg, token);
+      }
+    } finally {
+      narrBusy = false;
     }
   }
 
+  function enqueueNarration(seg: string, token: number) {
+    if (!seg.trim()) return;
+    narrQueue.push(seg);
+    void drainNarration(token);
+  }
+
+  /** 边打字边念：第一句在文字露头前就开口，后面的句子随打字进度续上 */
+  function narrate(bubble: HTMLElement, raw: string): Promise<void> {
+    const clean = raw.replace(/\s+/g, " ").trim();
+    if (!voiceOn || !("speechSynthesis" in window)) return typeOut(bubble, clean);
+    const spans = sentenceSpans(clean);
+    const token = ++narrToken;
+    narrQueue.length = 0;
+    try {
+      window.speechSynthesis.cancel();
+    } catch {
+      /* ignore */
+    }
+    // 先把第一句送进队列，别等整段文字输出完
+    if (spans[0]) enqueueNarration(spans[0].text, token);
+    let next = 1;
+    return typeOut(bubble, clean, {
+      onChar: (shown) => {
+        while (next < spans.length && shown >= spans[next - 1].end) {
+          enqueueNarration(spans[next].text, token);
+          next += 1;
+        }
+      },
+    });
+  }
+
   function stopSpeak() {
+    narrToken += 1;
+    narrQueue.length = 0;
     if ("speechSynthesis" in window) window.speechSynthesis.cancel();
   }
 
@@ -779,10 +922,9 @@ export function mountArtifactGuide(opts: GuideOptions): GuideHandle {
     try {
       const answer = await opts.ask(text, { mode, spot });
       bubble.innerHTML = "";
-      await typeOut(bubble, answer);
       history.push({ role: "user", content: text });
       history.push({ role: "assistant", content: answer });
-      speak(answer);
+      await narrate(bubble, answer);
     } catch {
       bubble.innerHTML = "";
       await typeOut(bubble, "……方才走神了，你再说一遍好不好？");
