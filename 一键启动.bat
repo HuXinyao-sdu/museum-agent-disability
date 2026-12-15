@@ -18,11 +18,14 @@ if not exist "3d-museum\node_modules" (
 )
 
 echo [2/3] 启动手语讲解服务（新窗口，端口 8765）...
-if exist "MuseumSign\.venv\Scripts\python.exe" (
+if exist "MuseumSign\runtime\python.exe" (
+  start "手语讲解服务 8765" cmd /k "cd /d %~dp0MuseumSign && start.bat"
+) else if exist "MuseumSign\.venv\Scripts\python.exe" (
   start "手语讲解服务 8765" cmd /k "cd /d %~dp0MuseumSign && start.bat"
 ) else (
-  echo     未检测到 MuseumSign\.venv，手语服务先跳过。
-  echo     需要手语演示时：进入 MuseumSign 双击 setup.bat 安装一次，再重新运行本脚本。
+  echo     未检测到手语运行环境，手语服务先跳过。
+  echo     需要手语演示时：把「博物馆手语便携运行时.zip」解压到 MuseumSign 目录，
+  echo     或进入 MuseumSign 双击 setup.bat 安装一次，再重新运行本脚本。
 )
 
 echo [3/3] 启动展厅前端与问答后端（本窗口，端口 5173 / 8300）...

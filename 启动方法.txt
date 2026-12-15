@@ -9,6 +9,13 @@
    看到 "Ready. Run start.bat to open MuseumSign." 才算成功。
 5. 装前端依赖：进入 3d-museum 文件夹，执行 npm install（只需要一次）。
 
+一·替代方案：不装 Python，用便携运行时（推荐给临时借的电脑、答辩机器）
+1. 拿「博物馆手语便携运行时.zip」（约 314 MB），把里面的 runtime 文件夹解压到项目里的 MuseumSign 目录，得到 MuseumSign\runtime\python.exe。
+2. 其余照旧：MuseumSign\start.bat 会自动优先用 runtime\python.exe，没有 runtime 时才回退 .venv，所以脚本不用改。
+3. 这样跳过上面第 1、4 步：不用装 Python、不用跑 setup.bat、不用联网装包。
+4. 根目录「一键启动.bat」也认这套：检测到 MuseumSign\runtime\python.exe 就会把手语服务一起拉起来。
+5. 便携版不含 pip 与 jax/jaxlib（训练工具才用），问答、手语播放、动作生成都正常；素材仍在仓库里，不需要额外拷。
+
 二、每次演示的启动顺序（三个窗口）
 1. 窗口 A：双击 MuseumSign\start.bat
    等它打印「本地手语问答页面：http://127.0.0.1:8765/」，这个窗口不能关。
@@ -21,7 +28,7 @@
 三、为什么抽屉里显示「未连接」
 抽屉打开时会请求手语服务的 /api/v1/health 探活，连不上就显示未连接。逐个排查：
 1. start.bat 窗口根本没开，或者开了一下又关掉了 —— 服务就是那个黑窗口，关掉等于停服务。
-2. 双击 start.bat 直接闪退：多半是没跑 setup.bat，.venv 不存在（新电脑上 .venv 不会跟着 git 过来）。
+2. 双击 start.bat 直接闪退：没有可用的 Python —— 既没跑 setup.bat（.venv 不存在），也没解压便携运行时（runtime 不存在）。新电脑上两者都不会跟着 git 过来，二选一补齐即可。
 3. 窗口里报 ModuleNotFoundError：依赖没装全，重新跑一次 setup.bat。
 4. 窗口里报 Address already in use / 端口被占用：8765 被别的程序占了，先关掉它；或者你已经开过一个手语服务，直接用那个即可。
 5. 服务还在启动中：Python 端要导入 opencv / mediapipe / jax，慢机器要十几秒。新版抽屉会自动重试 25 秒并显示「等待服务启动 x/10」，服务起来后它会自己连上并刷新画面，不用手动点。

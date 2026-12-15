@@ -3,10 +3,15 @@ setlocal
 chcp 65001 >nul
 cd /d "%~dp0"
 
-if not exist ".venv\Scripts\python.exe" (
+rem 便携运行时优先：把打包好的 runtime 解压到本目录，没装 Python 的机器也能跑
+set "PY=.venv\Scripts\python.exe"
+if exist "runtime\python.exe" set "PY=runtime\python.exe"
+
+if not exist "%PY%" (
   echo.
-  echo [缺少运行环境] 还没有安装 Python 依赖。
-  echo   请先双击 setup.bat 安装一次（需要 Python 3.12 64 位），装完再运行本文件。
+  echo [缺少运行环境] 还没有可用的 Python。
+  echo   方式一：双击 setup.bat 安装一次依赖（需要 Python 3.12 64 位）。
+  echo   方式二：把「博物馆手语便携运行时.zip」解压到本目录，得到 runtime 文件夹，不用装 Python。
   echo.
   pause
   exit /b 1
@@ -29,7 +34,7 @@ echo 首次启动要加载模型，约 10 秒；看到「本地手语问答页�
 echo 这个窗口要一直开着，关掉就等于停掉服务（Ctrl+C 停止）。
 echo.
 
-".venv\Scripts\python.exe" -u -m app.server
+"%PY%" -u -m app.server
 echo.
 echo [服务已停止] 如果上方有报错，把这段窗口内容截图反馈即可。
 pause
