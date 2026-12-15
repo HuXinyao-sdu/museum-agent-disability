@@ -25,7 +25,7 @@
       if (!film) {
         document.title = "NO FILM";
       } else {
-        const p = createFilmPlayer(film);
+        const p = createFilmPlayer(film, { mode: film.full ? "single" : film.stills?.length ? "stills" : "shots" });
         document.getElementById("box").appendChild(p.el);
         p.play();
         if (params.get("big")) {

@@ -1186,7 +1186,7 @@ function syncFilmPane(artifact: WorldArtifact | null) {
     if (!handle.hasFilm && filmEmpty) {
       filmEmpty.hidden = false;
       if (handle.missingMedia && artifact) {
-        filmEmpty.textContent = `「${artifact.name}」的电影化短片还没随代码一起发布，影像厅目前可看《踏燕而行》。`;
+        filmEmpty.textContent = `「${artifact.name}」还没有可放映的影像配置，目前只有《踏燕而行》是完整成片。`;
       }
     }
   });

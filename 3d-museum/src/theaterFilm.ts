@@ -23,6 +23,13 @@ export type FilmFull = {
   cues?: { t: number; text: string }[];
 };
 
+/** 图文剧照：视频还没生成时，用一组按史实绘制的场景图讲同一个故事 */
+export type FilmStill = {
+  file: string;
+  caption: string;
+  sec?: number;
+};
+
 export type Film = {
   id: string;
   title: string;
@@ -34,7 +41,12 @@ export type Film = {
   anchor?: string;
   shots: FilmShot[];
   full?: FilmFull;
+  /** 逐镜视频缺位时的兜底：4 幕剧照（时代场景 / 器物 / 人物 / 展厅） */
+  stills?: FilmStill[];
 };
+
+/** 放映形态：成片 / 逐镜视频 / 剧照图文 / 什么都没有 */
+export type FilmMediaMode = "single" | "shots" | "stills" | "none";
 
 type FilmsDoc = { version: number; ratio?: string; films: Film[] };
 
@@ -110,19 +122,30 @@ export type FilmPlayerHandle = {
   destroy: () => void;
 };
 
-export function createFilmPlayer(film: Film, opts: { onClose?: () => void } = {}): FilmPlayerHandle {
-  // 有整合版（片头 + 五镜 + 转场 + 片尾）就直接播这一支成片，没有则退回逐镜播放
-  if (film.full) return createSinglePlayer(film, film.full, opts);
+export function createFilmPlayer(
+  film: Film,
+  opts: { onClose?: () => void; mode?: FilmMediaMode } = {},
+): FilmPlayerHandle {
+  // 有整合版（片头 + 五镜 + 转场 + 片尾）就直接播这一支成片；
+  // 没成片但有逐镜视频就逐镜播；两者都没入库、但有剧照配置，就放图文版
+  const mode = opts.mode ?? (film.full ? "single" : "shots");
+  if (mode === "stills" && film.stills?.length) return createStillPlayer(film, film.stills, opts);
+  if (mode === "single" && film.full) return createSinglePlayer(film, film.full, opts);
   return createShotPlayer(film, opts);
 }
 
 // 播放器骨架：墨绿底 + 金线画框（对齐设计稿「礼乐颂歌」那一版）
 // 画框里只放画面、字幕和一条白色极细进度线；返回与片名都在画框外
-function playerMarkup(film: Film, opts: { doubled: boolean; countText: string }) {
-  const videos = opts.doubled
-    ? `<video class="film-video layer a" playsinline preload="auto" muted disablepictureinpicture></video>
+function playerMarkup(film: Film, opts: { doubled: boolean; countText: string; still?: boolean }) {
+  const videos = opts.still
+    ? `<div class="film-still">
+         <img class="film-still-img layer a" alt="" decoding="async">
+         <img class="film-still-img layer b" alt="" decoding="async">
+       </div>`
+    : opts.doubled
+      ? `<video class="film-video layer a" playsinline preload="auto" muted disablepictureinpicture></video>
        <video class="film-video layer b" playsinline preload="auto" muted disablepictureinpicture></video>`
-    : `<video class="film-video layer a" playsinline preload="auto" muted disablepictureinpicture></video>`;
+      : `<video class="film-video layer a" playsinline preload="auto" muted disablepictureinpicture></video>`;
   const roman = film.roman ? `<span class="film-brand-en">${escapeHtml(film.roman)}</span>` : "";
   return `
     <div class="film-paper" aria-hidden="true"><span>${escapeHtml(film.title)}</span></div>
@@ -348,6 +371,152 @@ function createSinglePlayer(
       video.pause();
       video.removeAttribute("src");
       video.load();
+      el.remove();
+    },
+  };
+}
+
+// —— 图文版：逐镜视频还没生成时的兜底，四幕剧照轮换 + 缓推镜头 ——
+// 每幕 7 秒，交叉淡切；画框、字幕、金线进度条、声音与全屏都和视频版一致
+function createStillPlayer(
+  film: Film,
+  stills: FilmStill[],
+  opts: { onClose?: () => void } = {},
+): FilmPlayerHandle {
+  const el = document.createElement("div");
+  el.className = "film-player stills";
+  el.innerHTML = playerMarkup(film, { doubled: false, countText: `图文 1 / ${stills.length}`, still: true });
+
+  const layers = Array.from(el.querySelectorAll<HTMLImageElement>(".film-still-img"));
+  const caption = el.querySelector<HTMLDivElement>('[data-role="caption"]')!;
+  const count = el.querySelector<HTMLElement>('[data-role="count"]')!;
+  const hit = el.querySelector<HTMLElement>('[data-role="hit"]')!;
+  const fullBtn = el.querySelector<HTMLButtonElement>('[data-role="full"]');
+  const soundBtn = el.querySelector<HTMLButtonElement>('[data-role="sound"]');
+
+  const span = (x: FilmStill) => x.sec || 7;
+  const total = stills.reduce((s, x) => s + span(x), 0);
+  const before = (i: number) => stills.slice(0, i).reduce((s, x) => s + span(x), 0);
+
+  let index = -1;
+  let active = -1;
+  let paused = false;
+  let destroyed = false;
+  let ticker = 0;
+
+  // 计时按真实时钟走：后台标签页里 100ms 定时器会被节流，累加计数会把每一幕拖长
+  let elapsedBase = 0;
+  let startAt = 0;
+  const clock = () => (paused ? elapsedBase : elapsedBase + (performance.now() - startAt) / 1000);
+  const resetClock = () => {
+    elapsedBase = 0;
+    startAt = performance.now();
+  };
+  const freezeClock = () => {
+    elapsedBase = clock();
+  };
+
+  const chrome = bindChrome({
+    el,
+    film,
+    fullBtn,
+    soundBtn,
+    onToggleSound: (on) => {
+      if (on) chrome.speak(stills[index]?.caption ?? "");
+      else chrome.stopSpeak();
+    },
+    onClose: opts.onClose,
+  });
+
+  function show(i: number) {
+    if (destroyed) return;
+    if (i >= stills.length) {
+      index = stills.length;
+      el.classList.add("ended");
+      setProgress(el, 100);
+      chrome.stopSpeak();
+      window.clearInterval(ticker);
+      return;
+    }
+    const nextIdx = active === 0 ? 1 : 0;
+    const layer = layers[nextIdx];
+    const prev = active >= 0 ? layers[active] : null;
+    const still = stills[i];
+    const sec = span(still);
+    index = i;
+    resetClock();
+    count.textContent = `图文 ${i + 1} / ${stills.length}`;
+    caption.textContent = still.caption ?? "";
+    caption.classList.remove("out");
+    chrome.speak(still.caption ?? "");
+
+    layer.classList.remove("in", "kb-a", "kb-b");
+    const paint = () => {
+      if (destroyed) return;
+      // 相邻两幕交替「推近 / 缓拉」，避免看久了发闷
+      layer.classList.add(i % 2 === 0 ? "kb-a" : "kb-b");
+      layer.classList.add("in");
+      if (prev && prev !== layer) prev.classList.remove("in");
+    };
+    layer.src = shotUrl(still.file);
+    if (layer.complete && layer.naturalWidth > 0) paint();
+    else {
+      layer.onload = paint;
+      layer.onerror = paint; // 图没取到也继续往下走，不留黑场
+    }
+    // 字幕在最后一秒淡出，下一幕再出现
+    window.setTimeout(() => {
+      if (index === i && !paused) caption.classList.add("out");
+    }, Math.max(1200, sec * 1000 - 900));
+  }
+
+  function startTicker() {
+    window.clearInterval(ticker);
+    ticker = window.setInterval(() => {
+      if (destroyed || paused || index < 0 || index >= stills.length) return;
+      const sec = span(stills[index]);
+      const now = clock();
+      setProgress(el, ((before(index) + Math.min(now, sec)) / total) * 100);
+      if (now >= sec) show(index + 1);
+    }, 100);
+  }
+
+  hit.addEventListener("click", () => {
+    if (el.classList.contains("ended")) {
+      el.classList.remove("ended");
+      show(0);
+      startTicker();
+      return;
+    }
+    if (paused) {
+      startAt = performance.now();
+      paused = false;
+      el.classList.remove("paused");
+      chrome.speak(stills[index]?.caption ?? "");
+      return;
+    }
+    freezeClock();
+    paused = true;
+    el.classList.add("paused");
+    chrome.stopSpeak();
+  });
+
+  return {
+    el,
+    play: () => {
+      paused = false;
+      el.classList.remove("paused", "ended");
+      show(0);
+      startTicker();
+    },
+    destroy: () => {
+      destroyed = true;
+      window.clearInterval(ticker);
+      chrome.stopSpeak();
+      if (document.fullscreenElement === el) void document.exitFullscreen().catch(() => {});
+      layers.forEach((layer) => {
+        layer.removeAttribute("src");
+      });
       el.remove();
     },
   };
@@ -641,18 +810,19 @@ export async function attachFilmMode(args: {
   if (!mount && !controls) return EMPTY_FILM_MODE;
   if (stage.querySelector(".film-launch")) return EMPTY_FILM_MODE;
 
-  // 视频没入库就先别挂播放器，否则整屏只剩黑底
-  const probe = film.full?.file ?? film.shots?.[0]?.file;
-  if (probe && !(await canPlayVideo(probe))) {
-    return { ...EMPTY_FILM_MODE, film, missingMedia: true };
-  }
+  // 先看仓库里到底有什么：成片 → 逐镜视频 → 剧照图文，三者都没有才算缺片
+  let mode: FilmMediaMode = "none";
+  if (film.full?.file && (await canPlayVideo(film.full.file))) mode = "single";
+  else if (film.shots?.[0]?.file && (await canPlayVideo(film.shots[0].file))) mode = "shots";
+  else if (film.stills?.length) mode = "stills";
+  if (mode === "none") return { ...EMPTY_FILM_MODE, film, missingMedia: true };
 
   let player: FilmPlayerHandle | null = null;
 
   const enter = (wantFullscreen = false) => {
     if (player) return;
     args.onEnter?.();
-    player = createFilmPlayer(film, { onClose: close });
+    player = createFilmPlayer(film, { onClose: close, mode });
     stage.classList.add("film-on");
     stage.appendChild(player.el);
     if (wantFullscreen) {
@@ -688,10 +858,16 @@ export async function attachFilmMode(args: {
   if (mount) {
     const poster = film.anchor ? shotUrl(film.anchor) : "";
     const charImg = film.character?.img ? shotUrl(film.character.img) : "";
+    // 图文版把首幕场景图当封面，比器物锚点图更像「一段历史」
+    const cover = mode === "stills" && film.stills?.[0] ? shotUrl(film.stills[0].file) : poster;
+    const playText =
+      mode === "stills"
+        ? `▶ 播放图文影片 · ${film.stills?.length ?? 0} 幕`
+        : `▶ 播放短片 · ${fmtSec(film.full?.duration ?? 0)}`;
     mount.innerHTML = `
       <div class="news-card">
         <div class="news-main">
-          <button class="news-poster" type="button" data-role="news-play" ${poster ? `style="background-image:url('${poster}')"` : ""}>
+          <button class="news-poster" type="button" data-role="news-play" ${cover ? `style="background-image:url('${cover}')"` : ""}>
             <span class="news-play-dot">▶</span>
             <span class="news-poster-tag">插播 · 历史传讯</span>
           </button>
@@ -700,12 +876,12 @@ export async function attachFilmMode(args: {
             <h3 class="news-title">${escapeHtml(film.title)}</h3>
             <p class="news-meta">${escapeHtml(film.artifactName)} · ${escapeHtml(film.era)}</p>
             <div class="news-foot">
-              <button class="news-play-btn" type="button" data-role="news-play2">▶ 播放短片 · ${fmtSec(film.full?.duration ?? 0)}</button>
+              <button class="news-play-btn" type="button" data-role="news-play2">${playText}</button>
               ${charImg ? `<span class="news-cast" style="background-image:url('${charImg}')" title="${escapeHtml(film.character?.name ?? "")}"></span>` : ""}
             </div>
           </div>
         </div>
-        <p class="news-line">${escapeHtml(film.shots[0]?.caption ?? "")}</p>
+        <p class="news-line">${escapeHtml(film.stills?.[0]?.caption ?? film.shots[0]?.caption ?? "")}</p>
       </div>`;
     mount.hidden = false;
     mount.querySelectorAll<HTMLButtonElement>('[data-role^="news-play"]').forEach((b) => {

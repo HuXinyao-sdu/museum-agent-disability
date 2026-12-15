@@ -1732,6 +1732,45 @@ body.drawer-sign .agent-toggle.open {
 
 .film-video.in { opacity: 1; }
 
+/* 图文版：剧照铺满画框，相邻两幕交替「缓推 / 缓拉」，像镜头在呼吸 */
+.film-still {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: #04060a;
+}
+
+.film-still-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity 0.9s ease;
+  will-change: transform, opacity;
+  filter: saturate(1.02) contrast(1.02);
+}
+
+.film-still-img.in { opacity: 1; }
+
+.film-still-img.kb-a { animation: film-ken-in 7.6s ease-out both; }
+.film-still-img.kb-b { animation: film-ken-out 7.6s ease-out both; }
+
+@keyframes film-ken-in {
+  from { transform: scale(1.015) translate3d(0, 0, 0); }
+  to { transform: scale(1.085) translate3d(-0.6%, -0.8%, 0); }
+}
+
+@keyframes film-ken-out {
+  from { transform: scale(1.085) translate3d(0.6%, -0.6%, 0); }
+  to { transform: scale(1.015) translate3d(0, 0, 0); }
+}
+
+.film-player.stills .film-count {
+  letter-spacing: 0.06em;
+}
+
 .film-vignette {
   position: absolute;
   inset: 0;
