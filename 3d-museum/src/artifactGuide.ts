@@ -8,7 +8,7 @@
  * - 桌面端停靠 3D 区域右侧（由调用方配合相机 setViewOffset 把模型让到左边），窄屏自动变底部抽屉。
  */
 
-import { narrationUtteranceWith, pickNarrationVoice, warmVoices } from "./voice";
+import { narrationUtteranceWith, pickNarrationVoice, primeNarration, warmVoices } from "./voice";
 
 export interface GuideSpot {
   name: string;
@@ -740,85 +740,59 @@ export function mountArtifactGuide(opts: GuideOptions): GuideHandle {
     });
   }
 
-  /* ---------------- 语音（音色统一见 src/voice.ts；一段话只锁一把嗓子，随文字边打边说） ---------------- */
+  /* ---------------- 语音（音色统一见 src/voice.ts；一段话只锁一把嗓子） ---------------- */
 
-  /** 按句末标点切句，并记下每句在全文里的结束位置（用来跟着打字进度开口） */
-  function sentenceSpans(clean: string): { text: string; end: number }[] {
-    const spans: { text: string; end: number }[] = [];
-    const re = /[。！？!?；;…\n]/g;
-    let last = 0;
-    let m: RegExpExecArray | null;
-    while ((m = re.exec(clean))) {
-      spans.push({ text: clean.slice(last, m.index + 1), end: m.index + 1 });
-      last = m.index + 1;
-    }
-    if (last < clean.length) spans.push({ text: clean.slice(last), end: clean.length });
+  /**
+   * 单条 utterance 的安全长度。实测 Edge 在线自然音「发起到开口」约 0.5–2.7 秒，
+   * 基本不随字数增长，所以整段一次念是可行的；只有超长回答才切片，避免个别引擎截断。
+   */
+  const MAX_UTTER_CHARS = 320;
 
-    // 太碎的句子并到前一句：一句一句蹦会像念稿，合并后更像人在说话
-    const bare = (s: string) => s.replace(/[^\u4e00-\u9fa5A-Za-z0-9]/g, "").length;
-    const merged: { text: string; end: number }[] = [];
-    for (const s of spans) {
-      const prev = merged[merged.length - 1];
-      if (prev && (bare(s.text) < 8 || bare(prev.text) < 6)) {
-        merged[merged.length - 1] = { text: prev.text + s.text, end: s.end };
-      } else {
-        merged.push({ text: s.text, end: s.end });
-      }
+  /** 超长回答才切开，按句末标点就近切，切点不落在句子中间 */
+  function speechChunks(clean: string): string[] {
+    if (clean.length <= MAX_UTTER_CHARS) return [clean];
+    const chunks: string[] = [];
+    let rest = clean;
+    while (rest.length > MAX_UTTER_CHARS) {
+      const head = rest.slice(0, MAX_UTTER_CHARS);
+      let cut = Math.max(
+        head.lastIndexOf("。"),
+        head.lastIndexOf("！"),
+        head.lastIndexOf("？"),
+        head.lastIndexOf("；"),
+      );
+      if (cut < MAX_UTTER_CHARS * 0.6) cut = head.lastIndexOf("，");
+      if (cut < MAX_UTTER_CHARS * 0.4) cut = MAX_UTTER_CHARS - 1;
+      chunks.push(rest.slice(0, cut + 1));
+      rest = rest.slice(cut + 1);
     }
-    return merged;
+    if (rest.trim()) chunks.push(rest);
+    return chunks;
   }
 
   let narrToken = 0;
-  const narrQueue: { text: string; voice: SpeechSynthesisVoice | null }[] = [];
-  let narrBusy = false;
+  /** 正在念的那一条，便于同段续念时判断前一条是否已经结束 */
+  let narrCurrent: SpeechSynthesisUtterance | null = null;
 
-  function speakOne(text: string, token: number, voice: SpeechSynthesisVoice | null): Promise<void> {
-    return new Promise((resolve) => {
-      if (token !== narrToken || !("speechSynthesis" in window)) {
-        resolve();
-        return;
-      }
-      // 音色、语速、音高统一由 src/voice.ts 决定；这里的 voice 是本段锁定好的那一把嗓子
-      const u = narrationUtteranceWith(text, voice);
-      if (!u) {
-        resolve();
-        return;
-      }
-      // 兜底：某些环境（无可用音色 / 被浏览器策略卡住）不会派发 end 事件，
-      // 用估算时长兜一下，避免整条队列停住
-      const guard = window.setTimeout(() => resolve(), Math.max(2000, text.length * 220) + 4000);
-      const done = () => {
-        window.clearTimeout(guard);
-        resolve();
-      };
-      u.onend = done;
-      u.onerror = done;
-      window.speechSynthesis.speak(u);
-    });
-  }
-
-  async function drainNarration(token: number) {
-    if (narrBusy) return;
-    narrBusy = true;
+  function utterNow(seg: string, token: number, voice: SpeechSynthesisVoice | null): SpeechSynthesisUtterance | null {
+    if (token !== narrToken || !("speechSynthesis" in window)) return null;
+    if (!seg.trim()) return null;
+    // 音色、语速、音高统一由 src/voice.ts 决定；这里的 voice 是本段锁定好的那一把嗓子
+    const u = narrationUtteranceWith(seg, voice);
+    if (!u) return null;
     try {
-      while (narrQueue.length && token === narrToken) {
-        const seg = narrQueue.shift() as { text: string; voice: SpeechSynthesisVoice | null };
-        await speakOne(seg.text, token, seg.voice);
-      }
-    } finally {
-      narrBusy = false;
+      window.speechSynthesis.speak(u);
+      return u;
+    } catch {
+      return null;
     }
   }
 
-  function enqueueNarration(seg: string, token: number, voice: SpeechSynthesisVoice | null) {
-    if (!seg.trim()) return;
-    narrQueue.push({ text: seg, voice });
-    void drainNarration(token);
-  }
-
   /**
-   * 边打字边念：第一句在文字露头前就开口，后面的句子随打字进度续上。
-   * 关键：整段回答只挑一次音色并锁死，避免同一段话前后换嗓音。
+   * 一段回答就一条 utterance 念完。
+   * 早先按句切开、一句一句接，Edge 的在线自然音每接一段都要重新取一次音频，
+   * 段与段之间会空出约 1 秒（预排队时更长），句子一多就听起来一顿一顿。
+   * 整段一次念没有接缝，语气也连贯；文字照旧边打边显示，朗读在文字露头前就已开口。
    */
   async function narrate(bubble: HTMLElement, raw: string): Promise<void> {
     const clean = raw.replace(/\s+/g, " ").trim();
@@ -826,30 +800,37 @@ export function mountArtifactGuide(opts: GuideOptions): GuideHandle {
     // 音色列表可能还没加载完，先等一下就绪，再锁定这一把嗓子
     await warmVoices();
     const voice = pickNarrationVoice();
-    const spans = sentenceSpans(clean);
     const token = ++narrToken;
-    narrQueue.length = 0;
+    // 只有在真的还有声音在念/在排队时才打断；无脑 cancel() 会把预热好的音频通道也一起断掉，
+    // 下一条又退回冷启动，开口前白等两秒
     try {
-      window.speechSynthesis.cancel();
+      if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
+        window.speechSynthesis.cancel();
+      }
     } catch {
       /* ignore */
     }
-    // 先把第一句送进队列，别等整段文字输出完
-    if (spans[0]) enqueueNarration(spans[0].text, token, voice);
+    const chunks = speechChunks(clean);
+    narrCurrent = utterNow(chunks[0] || "", token, voice);
     let next = 1;
-    return typeOut(bubble, clean, {
-      onChar: (shown) => {
-        while (next < spans.length && shown >= spans[next - 1].end) {
-          enqueueNarration(spans[next].text, token, voice);
-          next += 1;
-        }
-      },
-    });
+    // 超长回答才续念：等前一条念完再开口，避免排队太长
+    if (next < chunks.length && narrCurrent) {
+      const tail = chunks.slice(1);
+      const queueNext = () => {
+        if (token !== narrToken) return;
+        const seg = tail.shift();
+        if (!seg) return;
+        narrCurrent = utterNow(seg, token, voice);
+        if (narrCurrent && tail.length) narrCurrent.addEventListener("end", queueNext);
+      };
+      narrCurrent.addEventListener("end", queueNext);
+    }
+    return typeOut(bubble, clean);
   }
 
   function stopSpeak() {
     narrToken += 1;
-    narrQueue.length = 0;
+    narrCurrent = null;
     if ("speechSynthesis" in window) window.speechSynthesis.cancel();
   }
 
@@ -860,6 +841,9 @@ export function mountArtifactGuide(opts: GuideOptions): GuideHandle {
     if (!text || busy) return;
     busy = true;
     sendBtn.disabled = true;
+    // 点「提问」这一刻是用户手势：先把朗读通道热起来，等后端把话想好（几秒）
+    // 再开口就是热的，省掉冷启动那两秒空等
+    if (voiceOn) primeNarration();
     pushMsg("me", text);
     input.value = "";
     const spot = selected !== null ? spots[selected] : null;
@@ -894,6 +878,9 @@ export function mountArtifactGuide(opts: GuideOptions): GuideHandle {
     open = true;
     root.classList.add("open");
     opts.onOpenChange?.(true);
+    // 打开面板这一刻是用户手势，先把在线自然音的通道热起来，
+    // 等回答到了就能立刻开口（冷启动要等两秒左右）
+    if (voiceOn) primeNarration();
     if (!chatBox.childElementCount) {
       const intro =
         mode === "pattern"

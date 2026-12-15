@@ -157,3 +157,20 @@ export function narrationVoiceName(): string {
   const v = pickNarrationVoice();
   return v ? v.name : "(系统默认)";
 }
+
+/**
+ * 预热：先无声（volume=0）念一个字符，把在线自然音的音频通道建起来。
+ * 实测冷启动「发起到开口」约 2 秒，预热之后只要 0.4 秒左右，
+ * 所以要在用户刚打开讲解面板（有手势）时就调一次，而不是等回答到了再开口。
+ */
+export function primeNarration(): void {
+  if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+  const u = narrationUtteranceWith("。", pickNarrationVoice());
+  if (!u) return;
+  u.volume = 0;
+  try {
+    window.speechSynthesis.speak(u);
+  } catch {
+    /* 被策略拦下就算了，正文朗读照常 */
+  }
+}
