@@ -62,18 +62,22 @@
       <section class="experience" aria-label="中文与手语讲解结果">
         <div class="story">
           <div class="section-label"><span class="dot" aria-hidden="true"></span> ANSWER OUTPUT / 讲解回答</div>
-          <h2>中文回答</h2>
-          <div id="result-meta" class="artifact-meta">等待提问</div>
-          <div class="rule"></div>
-          <p class="answer-label">讲解内容</p>
-          <p id="answer-text" class="answer">请在上方输入问题，获取展品讲解。</p>
-          <div id="answer-detail" class="answer-detail"></div>
-          <div id="sources" class="sources" hidden><span>资料来源</span><ul id="source-list"></ul></div>
           <div class="gloss-wrap">
             <div class="gloss-head"><span>手语词条顺序</span><em id="gloss-note">按视频播放顺序排列</em></div>
             <div id="gloss-list" class="glosses" aria-label="手语词条顺序"><span>提问后显示词条</span></div>
             <div id="missing-section" class="missing-section" hidden><span>暂缺动作词条</span><div id="missing-list" class="missing-list"></div></div>
           </div>
+          <details class="qa-block" open>
+            <summary class="qa-summary">本次提问与讲解<span class="qa-chevron" aria-hidden="true">›</span></summary>
+            <h2>中文回答</h2>
+            <div id="result-meta" class="artifact-meta">等待提问</div>
+            <div class="rule"></div>
+            <p class="answer-label">讲解内容</p>
+            <p id="answer-text" class="answer">请在上方输入问题，获取展品讲解。</p>
+            <div id="answer-detail" class="answer-detail"></div>
+            <div id="sources" class="sources" hidden><span>资料来源</span><ul id="source-list"></ul></div>
+            <p class="source-note">资料来源：《文物手语翻译素材库》</p>
+          </details>
         </div>
         <div class="stage">
           <div class="stage-top"><span>数字人手语视频</span><span id="video-pill" class="pill">等待提问</span></div>

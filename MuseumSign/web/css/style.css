@@ -113,6 +113,12 @@
     .sources ul { display: flex; flex-wrap: wrap; gap: 6px 16px; list-style: none; padding: 0; margin: 5px 0 0; }
     .sources a { color: #d8c599; text-underline-offset: 3px; }
     .gloss-wrap { margin-top: auto; padding-top: 25px; }
+    /* 讲解文本整块（非嵌入页里展开显示，标题用原来的 h2） */
+    .story > .qa-block { order: 1; margin: 0; border: 0; }
+    .story > .gloss-wrap { order: 2; }
+    .qa-summary { display: none; }
+    .source-note { margin: 12px 0 0; color: #8f836f; font-size: 11px; }
+    .sources:not([hidden]) + .source-note { display: none; }
     .gloss-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--gold); font: 11px var(--sans); letter-spacing: .2em; }
     .gloss-head em { color: #97876d; font-style: normal; letter-spacing: 0; }
     .glosses { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 13px; }
@@ -172,38 +178,179 @@
     }
     @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
 
-    /* 嵌入模式（?embed=1）：展厅侧栏 / 小窗里用，砍掉装饰、把提问与回答顶到最前 */
-    .embed .main { max-width: none; padding: 12px 12px 16px; }
+    /* ============================================================
+       嵌入模式（?embed=1）：展厅右侧「文物智能导览 · 手语讲解」抽屉
+       版式：① 数字人播放器置顶（最大）→ ② 手语词条 → ③ 提问 → ④ 讲解文本（可折叠）
+       配色：曜石黑 #111315 + 香槟金 #D4AF37 + 暖白 #F5F5F7
+       ============================================================ */
+    .embed {
+      --ink: #111315;
+      --panel: #15171a;
+      --gold: #D4AF37;
+      --gold-soft: #E5C158;
+      --ivory: #F5F5F7;
+      --muted: #9AA0A6;
+      --line: rgba(255, 255, 255, .10);
+      background: transparent;
+      height: 100vh; overflow: hidden;
+    }
+    .embed .site-shell { background: transparent; overflow: visible; height: 100%; min-height: 0; }
+    .embed .site-shell::before,
+    .embed .site-shell::after { display: none; }
+    .embed .topbar,
     .embed .eyebrow,
     .embed .hero,
     .embed .section-label,
     .embed .answer-label,
     .embed .rule,
     .embed .under-note { display: none; }
-    .embed .ask-panel { padding: 12px 13px 10px; box-shadow: none; }
-    .embed .ask-head { margin-bottom: 8px; }
-    .embed .input-modes { margin-bottom: 8px; }
-    .embed .examples { margin-top: 8px; }
-    .embed .experience { display: flex; flex-direction: column; min-height: 0; margin-top: 10px; }
-    .embed .story { padding: 12px 13px 10px; min-height: 0; }
-    .embed .story h2 { margin: 0 0 6px; font-size: 15px; letter-spacing: .08em; }
-    .embed .artifact-meta { font-size: 11px; }
-    .embed .answer { font-size: 13px; line-height: 1.78; }
-    .embed .gloss-wrap { padding-top: 10px; }
-    .embed .gloss { font-size: 11px; }
-    .embed .stage { border-left: 0; border-top: 1px solid var(--line); }
-    .embed .stage-top { min-height: 34px; padding: 0 12px; font-size: 10px; }
-    .embed .avatar-frame { height: 260px; min-height: 260px; flex: none; }
-    .embed .avatar-frame img { width: 320px; top: -4px; }
-    .embed .video-status { font-size: 10px; }
-    .embed #service-status { max-width: 54%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 10px; }
-    .embed .examples { flex-wrap: nowrap; overflow-x: auto; gap: 6px 8px; scrollbar-width: none; }
-    .embed .examples > span:first-child { flex: none; white-space: nowrap; }
+
+    .embed .main {
+      display: flex; flex-direction: column; gap: 10px;
+      max-width: none; height: 100%; padding: 10px 12px 14px;
+      overflow-y: auto; overflow-x: hidden;
+    }
+    .embed .main::-webkit-scrollbar { width: 4px; }
+    .embed .main::-webkit-scrollbar-thumb { background: rgba(212, 175, 55, .26); border-radius: 999px; }
+    /* story / experience 只作分组，子块直接排进 .main，靠 order 控制先后 */
+    .embed .experience { display: contents; }
+    .embed .story { display: contents; }
+
+    /* ① 播放器：置顶、最大、不压缩 */
+    .embed .stage {
+      order: 1; flex: none;
+      position: sticky; top: 0; z-index: 3;
+      border: 1px solid rgba(255, 255, 255, .09); border-radius: 16px;
+      background: #141619; overflow: hidden;
+      box-shadow: 0 12px 28px rgba(0, 0, 0, .38);
+    }
+    .embed .stage-top {
+      min-height: 34px; padding: 0 13px;
+      border-bottom: 1px solid rgba(255, 255, 255, .06);
+      background: transparent; color: rgba(245, 245, 247, .60);
+      font-size: 10.5px; letter-spacing: .16em;
+    }
+    .embed .stage-top .pill {
+      color: #E8C97A; border: 1px solid rgba(212, 175, 55, .30);
+      background: rgba(212, 175, 55, .08); border-radius: 999px;
+      padding: 3px 9px; font-size: 10px; letter-spacing: .06em;
+    }
+    .embed .avatar-frame {
+      flex: none; height: 380px; min-height: 300px;
+      background: #cfd2d5;
+    }
+    .embed .avatar-frame img {
+      width: 100%; height: 100%; max-width: none; top: 0;
+      object-fit: cover; object-position: center 18%;
+      transform: none; left: 0;
+    }
+    .embed .video-placeholder::after { display: none; }
+    .embed .video-status {
+      min-height: 30px; padding: 0 13px;
+      background: transparent; color: rgba(245, 245, 247, .48);
+      font-size: 10.5px; border-top: 1px solid rgba(255, 255, 255, .05);
+    }
+
+    /* ② 手语词条：圆角流式换行 */
+    .embed .gloss-wrap {
+      order: 2; flex: none; margin: 0; padding: 11px 13px 12px;
+      border: 1px solid rgba(255, 255, 255, .09); border-radius: 14px;
+      background: rgba(255, 255, 255, .03);
+    }
+    .embed .gloss-head { font-size: 11px; letter-spacing: .18em; color: #D4AF37; }
+    .embed .glosses { gap: 6px; margin-top: 9px; }
+    .embed .glosses span {
+      padding: 5px 11px; border-radius: 999px; font-size: 12px;
+      border: 1px solid rgba(212, 175, 55, .28);
+      background: rgba(255, 255, 255, .045); color: #E8E5DE;
+      transition: background .18s, color .18s, box-shadow .18s;
+    }
+    .embed .glosses span.active {
+      color: #1a1408; border-color: #E5C158;
+      background: linear-gradient(135deg, #E5C158, #D4AF37);
+      box-shadow: 0 0 12px rgba(212, 175, 55, .35);
+    }
+    .embed .glosses span.missing {
+      color: #E8A79A; border-color: rgba(232, 167, 154, .42); background: rgba(150, 60, 45, .12);
+    }
+
+    /* ③ 提问 */
+    .embed .ask-panel {
+      order: 3; flex: none; margin: 0; padding: 10px 12px 9px;
+      border: 1px solid rgba(255, 255, 255, .09); border-radius: 14px;
+      background: rgba(255, 255, 255, .03); box-shadow: none;
+    }
+    .embed .ask-head { margin-bottom: 7px; font-size: 10.5px; letter-spacing: .12em; color: rgba(245, 245, 247, .55); }
+    .embed #service-status { max-width: 58%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 10px; }
+    .embed .input-modes { display: flex; gap: 6px; margin: 0 0 8px; }
+    .embed .input-mode {
+      padding: 4px 11px; border-radius: 999px; font-size: 11px; letter-spacing: .04em;
+      border: 1px solid rgba(255, 255, 255, .14); background: transparent;
+      color: rgba(245, 245, 247, .68);
+    }
+    .embed .input-mode.active {
+      color: #1a1408; border-color: #E5C158;
+      background: linear-gradient(135deg, #E5C158, #D4AF37);
+    }
+    /* 视频手语输入：抽屉里竖排，去掉大段说明 */
+    .embed .camera-panel { margin-top: 2px; }
+    .embed .camera-layout { grid-template-columns: 1fr; gap: 9px; }
+    .embed .camera-preview, .embed .camera-preview video { min-height: 180px; border-radius: 10px; }
+    .embed .camera-help { display: none; }
+    .embed .camera-buttons { margin-top: 8px; gap: 6px; }
+    .embed .camera-buttons button { padding: 6px 10px; border-radius: 8px; font-size: 11.5px; }
+    .embed .camera-result-label { font-size: 11px; color: rgba(245, 245, 247, .5); }
+    .embed .camera-confidence { font-size: 10.5px; color: rgba(245, 245, 247, .45); }
+    .embed .ask-row { gap: 8px; }
+    .embed .ask-row input {
+      height: 40px; padding: 0 12px; border-radius: 10px;
+      border: 1px solid rgba(212, 175, 55, .22); background: rgba(0, 0, 0, .22);
+      color: #F5F5F7; font-size: 13px;
+    }
+    .embed .ask-row input::placeholder { color: rgba(245, 245, 247, .34); }
+    .embed .ask-row input:focus { border-color: rgba(212, 175, 55, .78); box-shadow: 0 0 0 3px rgba(212, 175, 55, .12); }
+    .embed .ask-row button {
+      min-width: 92px; height: 40px; border: 0; border-radius: 10px;
+      background: linear-gradient(135deg, #E5C158, #C59B27); color: #1a1408;
+      font-size: 13px; font-weight: 600; letter-spacing: .04em;
+    }
+    .embed .ask-row button:disabled { filter: grayscale(.4); opacity: .6; }
+    .embed .examples { margin-top: 8px; gap: 6px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
     .embed .examples::-webkit-scrollbar { display: none; }
-    .embed .example-question { flex: none; padding: 4px 10px; border: 1px solid rgba(194, 161, 98, .34); border-radius: 999px; white-space: nowrap; text-decoration: none; }
-    .embed .example-question:hover { border-color: var(--gold-soft); }
-    .embed .camera-help { font-size: 11px; }
-    .embed .request-status { min-height: 14px; margin-top: 8px; font-size: 11px; }
-    .embed .gloss-head em { display: none; }
-    .embed .avatar-frame { height: 220px; min-height: 220px; }
-    .embed .avatar-frame img { width: 300px; }
+    .embed .examples > span:first-child { flex: none; font-size: 10px; color: rgba(245, 245, 247, .38); }
+    .embed .example-question {
+      flex: none; padding: 4px 10px; border-radius: 999px; font-size: 11px;
+      border: 1px solid rgba(255, 255, 255, .12); color: rgba(245, 245, 247, .76);
+      text-decoration: none; white-space: nowrap; background: transparent;
+    }
+    .embed .example-question:hover { border-color: rgba(212, 175, 55, .6); color: #F5F5F7; }
+    .embed .request-status { min-height: 0; margin: 7px 0 0; font-size: 10.5px; color: rgba(212, 175, 55, .82); }
+
+    /* ④ 提问与讲解文本：最下方、弱化、内部滚动，绝不挤压上方 */
+    .embed .qa-block {
+      order: 4; flex: none; margin: 0; padding: 9px 13px 11px;
+      border: 1px solid rgba(255, 255, 255, .07); border-radius: 14px;
+      background: rgba(255, 255, 255, .02);
+      max-height: 188px; overflow: auto;
+    }
+    .embed .qa-summary {
+      display: flex; align-items: center; justify-content: space-between;
+      cursor: pointer; list-style: none;
+      color: rgba(245, 245, 247, .60); font-size: 11px; letter-spacing: .1em;
+    }
+    .embed .qa-summary::-webkit-details-marker { display: none; }
+    .embed .qa-chevron { transition: transform .2s ease; color: rgba(212, 175, 55, .68); }
+    .embed .qa-block[open] .qa-chevron { transform: rotate(90deg); }
+    .embed .qa-block h2 { display: none; }
+    .embed .artifact-meta { margin: 8px 0 6px; font-size: 11px; letter-spacing: .06em; color: rgba(245, 245, 247, .50); }
+    .embed .answer { font-size: 12.5px; line-height: 1.78; color: #E9E6DF; }
+    .embed .answer-detail { margin-top: 8px; font-size: 10.5px; color: rgba(245, 245, 247, .36); }
+    .embed .sources { margin-top: 10px; font-size: 10.5px; color: rgba(245, 245, 247, .45); }
+    .embed .sources a { color: rgba(212, 175, 55, .85); }
+    .embed .source-note { margin: 8px 0 0; font-size: 10.5px; color: rgba(245, 245, 247, .36); }
+    .embed .missing-section { margin-top: 9px; font-size: 10.5px; }
+    .embed .qa-block::-webkit-scrollbar { width: 4px; }
+    .embed .qa-block::-webkit-scrollbar-thumb { background: rgba(212, 175, 55, .28); border-radius: 999px; }
+    .embed .qa-block::-webkit-scrollbar-track { background: transparent; }
+
+

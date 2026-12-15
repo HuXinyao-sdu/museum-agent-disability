@@ -400,28 +400,34 @@ h1 {
   color: #ff8f8f;
 }
 
-/* 右侧文物智能导览侧边栏（古人对话 + 儿童动画两个标签页）。
-   默认隐藏（整体移出屏幕），点击右侧「智能导览」唤起按钮后滑入，可再次收起。 */
+/* 右侧文物智能导览侧边栏（古人对话 / 儿童动画 / 历史影像 / 手语讲解）。
+   默认隐藏（整体移出屏幕），点击右侧「智能导览」唤起按钮后滑入，可再次收起。
+   手语讲解标签单独放宽（.drawer--sign-wide），宽度带过渡、不跳版。 */
 .agent-sidebar {
   position: fixed;
-  top: 78px;
+  top: 20px;
   right: 20px;
   bottom: 20px;
-  width: min(384px, calc(100vw - 40px));
+  width: min(372px, calc(100vw - 40px));
   display: flex;
   flex-direction: column;
-  border: 1px solid rgb(255 255 255 / 16%);
-  border-radius: 14px;
-  background: rgb(17 20 24 / 84%);
-  box-shadow: 0 18px 50px rgb(0 0 0 / 32%);
-  backdrop-filter: blur(18px);
+  border: 1px solid rgb(255 255 255 / 10%);
+  border-radius: 24px;
+  background: rgb(17 19 21 / 80%);
+  box-shadow: 0 24px 64px rgb(0 0 0 / 42%), inset 0 1px 0 rgb(255 255 255 / 6%);
+  backdrop-filter: blur(22px) saturate(140%);
   overflow: hidden;
   transform: translateX(calc(100% + 28px));
-  transition: transform 260ms cubic-bezier(0.2, 0.7, 0.3, 1);
+  transition: transform 260ms cubic-bezier(0.2, 0.7, 0.3, 1), width 300ms ease;
 }
 
 .agent-sidebar.open {
   transform: translateX(0);
+}
+
+/* 仅「手语讲解」标签放大抽屉，切回其他标签自动恢复 */
+.agent-sidebar.drawer--sign-wide {
+  width: min(528px, calc(100vw - 40px));
 }
 
 /* 右侧「智能导览」唤起按钮（侧边栏收起时也始终可见） */
@@ -443,12 +449,21 @@ h1 {
   backdrop-filter: blur(18px);
   cursor: pointer;
   z-index: 30;
-  transition: background 160ms ease, border-color 160ms ease;
+  transition: background 160ms ease, border-color 160ms ease, right 300ms ease;
 }
 
 .agent-toggle:hover {
   border-color: rgb(241 195 101 / 90%);
   background: rgb(30 34 38 / 88%);
+}
+
+/* 抽屉展开时把竖排按钮让到抽屉左侧，避免压住手语播放器与控制条 */
+.agent-toggle.open {
+  right: calc(28px + min(372px, calc(100vw - 40px)));
+}
+
+body.drawer-sign .agent-toggle.open {
+  right: calc(28px + min(528px, calc(100vw - 40px)));
 }
 
 .agent-toggle-arrow {
@@ -1590,7 +1605,7 @@ h1 {
     right: 12px;
     bottom: 12px;
     left: 12px;
-    width: auto;
+    width: auto !important;
     max-height: 46vh;
     transform: translateY(120%);
   }
@@ -1602,6 +1617,7 @@ h1 {
   .agent-toggle {
     top: auto;
     bottom: 72px;
+    right: 12px !important;
   }
 }
 
@@ -2203,14 +2219,30 @@ h1 {
 }
 
 .sign-pane-status {
-  font-size: 11.5px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border: 1px solid rgb(255 255 255 / 12%);
+  border-radius: 999px;
+  background: rgb(255 255 255 / 4%);
+  font-size: 11px;
   letter-spacing: 0.04em;
   color: #9aa3ad;
 }
 
-.sign-pane-status[data-state="ok"] { color: #8fd3a6; }
-.sign-pane-status[data-state="loading"] { color: #e0c58a; }
-.sign-pane-status[data-state="fail"] { color: #e0a48a; }
+.sign-pane-status::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 6px currentColor;
+}
+
+.sign-pane-status[data-state="ok"] { color: #8fd3a6; border-color: rgb(143 211 166 / 32%); background: rgb(143 211 166 / 10%); }
+.sign-pane-status[data-state="loading"] { color: #e0c58a; border-color: rgb(224 197 138 / 30%); background: rgb(224 197 138 / 8%); }
+.sign-pane-status[data-state="fail"] { color: #e0a48a; border-color: rgb(224 164 138 / 30%); background: rgb(224 164 138 / 8%); }
 
 .sign-pane-tools {
   margin-left: auto;
@@ -2285,7 +2317,7 @@ h1 {
   flex: 1;
   min-height: 0;
   width: 100%;
-  border: 1px solid rgb(241 195 101 / 18%);
-  border-radius: 8px;
-  background: #17120d;
+  border: 0;
+  border-radius: 16px;
+  background: #111315;
 }

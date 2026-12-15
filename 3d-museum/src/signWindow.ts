@@ -148,6 +148,18 @@ export function initSignPane(): void {
     }, 60);
   });
 
+  // 手语页单独放宽抽屉：默认 372px，手语态 528px，切标签时带过渡切换
+  const sidebar = document.querySelector<HTMLElement>("#agent-sidebar");
+  const syncSignWide = () => {
+    const onSign = document.querySelector('.agent-tab.active')?.getAttribute("data-tab") === "sign";
+    sidebar?.classList.toggle("drawer--sign-wide", onSign);
+    document.body.classList.toggle("drawer-sign", Boolean(onSign));
+  };
+  document.querySelectorAll<HTMLButtonElement>(".agent-tab").forEach((btn) => {
+    btn.addEventListener("click", () => window.setTimeout(syncSignWide, 0));
+  });
+  syncSignWide();
+
   setStatus("idle", "待连接");
   ensureLoaded();
 }
