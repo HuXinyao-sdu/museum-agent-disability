@@ -180,7 +180,7 @@
       color: rgba(255, 233, 168, 0.86); text-shadow: 0 2px 10px rgba(0,0,0,.6);
     }
     .aw-caption b { font-size: 16px; font-weight: 400; letter-spacing: 3px; }
-    .aw-caption span { font-size: 12px; letter-spacing: 1.7px; color: rgba(255, 236, 200, 0.6); }
+    .aw-caption span { font-size: 13px; letter-spacing: 1.6px; color: rgba(255, 236, 200, 0.6); }
     .aw-close {
       position: absolute; right: 14px; top: 14px; z-index: 40;
       width: 30px; height: 30px; display: grid; place-items: center;
@@ -311,7 +311,7 @@
         <button class="aw-close" id="aw-close" type="button" aria-label="关闭讲解">✕</button>
         <div class="aw-caption">
           <b id="aw-cap-name">文物</b>
-          <span>拖动旋转 · 滚轮缩放 · 点金色标注看纹饰</span>
+          <span>拖动旋转 · 滚轮缩放 · 点金色框选看纹饰</span>
         </div>
       </div>
     </div>
@@ -996,6 +996,7 @@
       guide.setDock(true);
       guide.setStage(awPanel);
       pOutline?.setStage(awStage);
+      pOutline?.setSketch(true);
       moveCloseIntoGuide(true);
       guideShift = 0;
       // 左栏比预览区更瘦更高，必须重新按左栏尺寸拉近，不然文物又小又偏
@@ -1012,6 +1013,18 @@
         pOutline?.resize();
         fitCameraDistance(true);
       }, 60);
+      // 背面剔除：选中的纹饰若此刻背对相机，自动换到正面最正的那一处，
+      // 免得右侧写着「第几处」、左侧一个框都看不到
+      if (new URLSearchParams(location.search).get("spot") === null) {
+        window.setTimeout(() => {
+          const ai = pOutline?.activeIndex() ?? null;
+          const facing = ai === null ? -1 : pOutline?.facingOf(ai) ?? -1;
+          if (facing <= 0.02) {
+            const next = pOutline?.firstFacing() ?? -1;
+            if (next >= 0) guide.select(next);
+          }
+        }, 160);
+      }
     }
 
     function closeModal() {
@@ -1029,6 +1042,7 @@
       renderer.setClearColor(BG_PAPER, 1);
       groundShadow.material.opacity = 0.16;
       pOutline?.setStage(container);
+      pOutline?.setSketch(false);
       userAdjustedView = false;
       resize();
       fitCameraDistance(true);
@@ -1167,12 +1181,12 @@
     // 纹饰数据：pos 为模型包围盒归一化比例 [-1,1]（x右+/左-，y上+/下-，z前+/后-）
     const PATTERN_SPOTS = {
       siyangfangzun: [
-        { name: "卷角羊首", pos: [0.95, 0.65, 0.2], loc: "尊肩四角", meaning: "羊通「祥」，四羊相背拥合，是商代祭礼上「以羊致祥」的意思", craft: "四角分铸羊首，再与器身合范浇铸，羊角盘曲处的范线至今清晰", desc: "尊肩四角各铸一只卷角羊首，羊角粗壮盘曲、双目圆睁，羊身与器腹融为一体，四羊相背而合，把写实动物与方形礼器焊在一处。" },
-        { name: "云雷纹", pos: [0.2, 0.4, 0.9], loc: "颈部与器腹地纹", meaning: "连绵回旋的云气与雷声，托住上层的羊首与兽面，是「天」的底子", craft: "细阴线刻出方折回旋，线细如发，作主纹的地子，商代称「填地」", desc: "器腹与足部满饰云雷纹，以连续回旋的线条构成，线条随器壁转折，密而不乱。" },
-        { name: "夔龙纹", pos: [-0.85, 0.2, 0.45], loc: "圈足一周", meaning: "夔是独足神龙，一足卷尾，寄寓通天神力与贵族威权", craft: "侧视龙形，身首以浮雕起线，一圈首尾相衔，正好托住整器的重心", desc: "圈足一周饰夔龙纹，龙身侧视蜿蜒，是商代礼器上最常见的动物母题之一。" },
-        { name: "扉棱", pos: [0.0, 0.55, 0.95], loc: "四角与四面中线", meaning: "本为合范留下的范缝，工匠索性把它做成装饰，让厚重的方尊显挺拔", craft: "范缝处加泥条做出齿状棱脊，出范即成，是「工」与「饰」合一的手笔", desc: "器身四角与中线处凸起的棱脊称扉棱，把器表纵向分段，厚重中有峭拔之势。",
+        { name: "卷角羊首", pos: [0.3, 0.14, 0.9], loc: "尊肩四角", meaning: "羊通「祥」，四羊相背拥合，是商代祭礼上「以羊致祥」的意思", craft: "四角分铸羊首，再与器身合范浇铸，羊角盘曲处的范线至今清晰", desc: "尊肩四角各铸一只卷角羊首，羊角粗壮盘曲、双目圆睁，羊身与器腹融为一体，四羊相背而合，把写实动物与方形礼器焊在一处。" },
+        { name: "云雷纹", pos: [0.34, -0.42, 0.9], loc: "颈部与器腹地纹", meaning: "连绵回旋的云气与雷声，托住上层的羊首与兽面，是「天」的底子", craft: "细阴线刻出方折回旋，线细如发，作主纹的地子，商代称「填地」", desc: "器腹与足部满饰云雷纹，以连续回旋的线条构成，线条随器壁转折，密而不乱。" },
+        { name: "夔龙纹", pos: [-0.18, -0.7, 0.9], loc: "圈足一周", meaning: "夔是独足神龙，一足卷尾，寄寓通天神力与贵族威权", craft: "侧视龙形，身首以浮雕起线，一圈首尾相衔，正好托住整器的重心", desc: "圈足一周饰夔龙纹，龙身侧视蜿蜒，是商代礼器上最常见的动物母题之一。" },
+        { name: "扉棱", pos: [0.0, 0.34, 0.9], loc: "四角与四面中线", meaning: "本为合范留下的范缝，工匠索性把它做成装饰，让厚重的方尊显挺拔", craft: "范缝处加泥条做出齿状棱脊，出范即成，是「工」与「饰」合一的手笔", desc: "器身四角与中线处凸起的棱脊称扉棱，把器表纵向分段，厚重中有峭拔之势。",
           outline: { points: [ { x: 0, y: -0.85 }, { x: 0.1, y: -0.7 }, { x: 0, y: -0.55 }, { x: 0.1, y: -0.4 }, { x: 0, y: -0.25 }, { x: 0.1, y: -0.1 }, { x: 0, y: 0.05 }, { x: 0.1, y: 0.2 }, { x: 0, y: 0.35 }, { x: 0.1, y: 0.5 }, { x: 0, y: 0.65 }, { x: 0.1, y: 0.8 } ] } },
-        { name: "兽面纹", pos: [0.0, -0.05, 0.92], loc: "腹部主纹带", meaning: "双目圆睁、獠牙外露的饕餮，警戒贪食，也镇住器中的酒与祭", craft: "以鼻梁为中轴左右对称起稿，主纹高浮雕，地纹为云雷，层次分明", desc: "腹部的兽面纹是全器视觉中心，双角上卷、巨目逼人，商代青铜礼器上最具威严的母题。",
+        { name: "兽面纹", pos: [0.0, -0.18, 0.9], loc: "腹部主纹带", meaning: "双目圆睁、獠牙外露的饕餮，警戒贪食，也镇住器中的酒与祭", craft: "以鼻梁为中轴左右对称起稿，主纹高浮雕，地纹为云雷，层次分明", desc: "腹部的兽面纹是全器视觉中心，双角上卷、巨目逼人，商代青铜礼器上最具威严的母题。",
           size: 0.23, outline: { svgPath: "M-0.9,0.28 C-0.84,0.02 -0.62,-0.16 -0.4,-0.1 L-0.28,-0.42 C-0.14,-0.56 0.14,-0.56 0.28,-0.42 L0.4,-0.1 C0.62,-0.16 0.84,0.02 0.9,0.28 C0.62,0.52 0.28,0.56 0.12,0.36 C0.05,0.26 -0.05,0.26 -0.12,0.36 C-0.28,0.56 -0.62,0.52 -0.9,0.28 Z M-0.62,0.06 C-0.5,0.14 -0.38,0.14 -0.3,0.04 M0.3,0.04 C0.38,0.14 0.5,0.14 0.62,0.06" } },
       ],
       matafeiyan: [
@@ -1336,6 +1350,14 @@
         });
         return found ? nearestV.clone() : null;
       }
+      const ray = new THREE.Raycaster();
+      const rayFrom = new THREE.Vector3();
+      const rayBackward = new THREE.Vector3(0, 0, -1);
+      const hitPoint = new THREE.Vector3();
+      const hitNormal = new THREE.Vector3();
+      const normalMat = new THREE.Matrix3();
+      const localNormals = [];
+      const lastHitInfo = [];
       const localAnchors = spots.map((s) => {
         const nx = Number(s.pos?.[0] ?? 0);
         const ny = Number(s.pos?.[1] ?? 0);
@@ -1345,6 +1367,35 @@
           center.y + (size.y * ny) / 2,
           center.z + (size.z * nz) / 2
         );
+        // 正前方朝 -z 打一条射线：第一个交点就是「这个 x、y 位置上器表最靠前的铜面」，
+        // x/y 不变，只把锚点从悬空点压到器表上；打空说明该点落在轮廓外，就朝中轴收一点再打
+        let hit = null;
+        let factor = 1;
+        for (let k = 0; k < 10 && !hit; k += 1) {
+          rayFrom.set(
+            center.x + (target.x - center.x) * factor,
+            center.y + (target.y - center.y) * factor,
+            box.max.z + size.z * 2 + 2
+          );
+          ray.set(rayFrom, rayBackward);
+          ray.far = size.z * 6 + 12;
+          const hits = ray.intersectObject(model, true);
+          if (hits.length) hit = hits[0];
+          else factor *= 0.82;
+        }
+        lastHitInfo.push({ name: s.name, n: hit ? 1 : 0, f: +factor.toFixed(2), t: target.toArray().map((n) => +n.toFixed(2)) });
+        if (hit) {
+          hitPoint.copy(hit.point);
+          const fn = hit.face?.normal;
+          if (fn) {
+            hitNormal.copy(fn).applyMatrix3(normalMat.getNormalMatrix(hit.object.matrixWorld)).normalize();
+            localNormals.push(hitNormal.clone().applyMatrix3(normalMat.clone().getNormalMatrix(model.matrixWorld).invert()).normalize());
+          } else {
+            localNormals.push(null);
+          }
+          return model.worldToLocal(hitPoint.clone());
+        }
+        localNormals.push(null);
         const snapped = nearestOnModel(target) || target;
         return model.worldToLocal(snapped);
       });
@@ -1354,12 +1405,27 @@
       const worldAnchor = new THREE.Vector3();
       const camDirV = new THREE.Vector3();
       const anchorDirV = new THREE.Vector3();
+      // 调试：锚点/法线一览（CDP 可读），排查框选是否贴在器表
+      window.__anchorDebug = spots.map((sp, i) => {
+        const w = localAnchors[i].clone().applyMatrix4(model.matrixWorld);
+        return {
+          name: sp.name,
+          pos: sp.pos,
+          local: localAnchors[i].toArray().map((n) => +n.toFixed(3)),
+          world: w.toArray().map((n) => +n.toFixed(3)),
+          normal: localNormals[i] ? localNormals[i].toArray().map((n) => +n.toFixed(2)) : null,
+          hit: lastHitInfo[i] || null,
+        };
+      });
 
       // 金色线稿层：直接用上面的局部坐标锚点，线稿随旋转/缩放锚定在器表
       outlineSpots = spots.map((s, i) => ({
         name: s.name,
         description: s.desc,
         anchor: { x: localAnchors[i].x, y: localAnchors[i].y, z: localAnchors[i].z },
+        // 扫描模型的三角面法线噪声大（羊首、扉棱处尤其糟），框选统一用「器心→锚点」当法线，
+        // 只在正面淡入淡出的判定上用它，视觉上更稳
+        normal: null,
         outline: s.outline || null,
         size: s.size,
       }));
