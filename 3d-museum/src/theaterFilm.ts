@@ -65,6 +65,36 @@ function shotUrl(file: string) {
   return `${BASE}${file}`;
 }
 
+// 视频有没有真的落在仓库里：换一台电脑 clone 后，films.json 可能还配着没提交的镜头，
+// 直接喂给 <video> 只会得到一块黑屏。这里先探一次 content-type，探不通就当「暂无短片」。
+// 结果按 URL 缓存，切展品不会反复发请求。
+const playableCache = new Map<string, Promise<boolean>>();
+
+function canPlayVideo(file: string): Promise<boolean> {
+  const url = shotUrl(file);
+  const hit = playableCache.get(url);
+  if (hit) return hit;
+  const task = (async () => {
+    const looksVideo = (type: string, status: number) =>
+      status < 400 && (/^video\//i.test(type) || /octet-stream/i.test(type));
+    try {
+      const head = await fetch(url, { method: "HEAD", cache: "no-store" });
+      if (looksVideo(head.headers.get("content-type") ?? "", head.status)) return true;
+      if (head.ok) return false;
+    } catch {
+      /* HEAD 不被支持时走下面的 Range 探测 */
+    }
+    try {
+      const res = await fetch(url, { headers: { Range: "bytes=0-0" }, cache: "no-store" });
+      return looksVideo(res.headers.get("content-type") ?? "", res.status);
+    } catch {
+      return false;
+    }
+  })();
+  playableCache.set(url, task);
+  return task;
+}
+
 /** 白色极细进度线：填充段 + 白色圆点，一起按百分比走 */
 function setProgress(root: HTMLElement, pct: number) {
   const p = Math.max(0, Math.min(100, Number.isFinite(pct) ? pct : 0));
@@ -575,6 +605,8 @@ function fmtSec(n: number) {
 export type FilmModeHandle = {
   film: Film | null;
   hasFilm: boolean;
+  /** films.json 里有条目，但视频文件没随仓库过来：调用方据此给一句「还在制作中」 */
+  missingMedia?: boolean;
   /** 影片当前是否正在放映 */
   playing: () => boolean;
   /** 关闭正在放映的影片（保留卡片） */
@@ -608,6 +640,12 @@ export async function attachFilmMode(args: {
   if (!film) return EMPTY_FILM_MODE;
   if (!mount && !controls) return EMPTY_FILM_MODE;
   if (stage.querySelector(".film-launch")) return EMPTY_FILM_MODE;
+
+  // 视频没入库就先别挂播放器，否则整屏只剩黑底
+  const probe = film.full?.file ?? film.shots?.[0]?.file;
+  if (probe && !(await canPlayVideo(probe))) {
+    return { ...EMPTY_FILM_MODE, film, missingMedia: true };
+  }
 
   let player: FilmPlayerHandle | null = null;
 

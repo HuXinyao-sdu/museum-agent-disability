@@ -33,8 +33,20 @@
 2. MuseumSign\outputs —— 每次提问现场生成的 .glb 手语动画，不入库，问一次生成一次。
 3. 3d-museum\node_modules —— 前端依赖，npm install 生成。
 4. MuseumSign\.env —— 大模型 Key，只在本地；不配也能用，走内置知识库回答。
+5. 短片旧版备份 full_v1.mp4 / full_legacy.mp4 —— 只留本地，仓库里是正式成片 full.mp4。
 
-五、自检三条（出问题先跑这个）
+五、关于历史影像（短片）
+1. 目前只有马踏飞燕有成片（full.mp4 + s1–s5 五个镜头），其它 11 件文物的镜头文件还没生成，仓库里没有。
+2. 新版播放器会先探一次视频是否真的存在：文件不在，就不进播放器，影像厅直接提示「短片还没随代码一起发布」，不会出现黑屏。
+3. 要补片：按 films.json 里每件文物的 prompt 生成 5 个镜头，放到 3d-museum\public\theater\films\<文物id>\s1.mp4 … s5.mp4 即可，代码不用改。
+
+六、克隆与体积提醒
+1. 仓库带 3D 模型和视频，clone 下来约 1.1 GB，网络慢时先只克隆最近一次历史：git clone --depth 1 <地址>。
+2. Windows 上建议保持 git 默认的 core.autocrlf=true，仓库根目录的 .gitattributes 已把 mp4/glb/npz/tflite 等标成二进制，不会被换行转换改坏。
+3. 别用「网页下载 ZIP」再解压：中文文件名偶发乱码，直接 git clone 最稳。
+
+七、自检三条（出问题先跑这个）
 1. 手语服务活着吗：浏览器打开 http://127.0.0.1:8765/api/v1/health ，能看到 JSON 就正常。
 2. 前端活着吗：浏览器打开 http://127.0.0.1:5173/hall.html ，能进 3D 展厅就正常。
 3. 端口有没有被占：netstat -ano | findstr :8765
+4. 短片能不能播：打开 http://127.0.0.1:5173/film-test.html 看《踏燕而行》是否正常播放；再在展厅选一件非马踏飞燕的文物，历史影像里应显示「还没随代码一起发布」而不是黑屏。

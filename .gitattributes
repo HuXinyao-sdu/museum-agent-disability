@@ -1,0 +1,36 @@
+# 二进制素材保护：换一台电脑 clone 时不做换行转换，避免模型/贴图/视频被改坏
+*.mp4 binary
+*.webm binary
+*.mov binary
+*.m4a binary
+*.mp3 binary
+*.wav binary
+*.glb binary
+*.bin binary
+*.npz binary
+*.npy binary
+*.tflite binary
+*.onnx binary
+*.pt binary
+*.pth binary
+*.wasm binary
+*.jpg binary
+*.jpeg binary
+*.png binary
+*.webp binary
+*.gif binary
+*.ico binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.otf binary
+*.zip binary
+*.pdf binary
+*.docx binary
+*.xlsx binary
+*.pptx binary
+
+# 脚本换行：Windows 批处理保持 CRLF，Shell 保持 LF
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.sh text eol=lf

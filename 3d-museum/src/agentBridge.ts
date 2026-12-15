@@ -1183,7 +1183,12 @@ function syncFilmPane(artifact: WorldArtifact | null) {
       return;
     }
     filmMode = handle;
-    if (!handle.hasFilm && filmEmpty) filmEmpty.hidden = false;
+    if (!handle.hasFilm && filmEmpty) {
+      filmEmpty.hidden = false;
+      if (handle.missingMedia && artifact) {
+        filmEmpty.textContent = `「${artifact.name}」的电影化短片还没随代码一起发布，影像厅目前可看《踏燕而行》。`;
+      }
+    }
   });
 }
 
