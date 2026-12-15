@@ -130,7 +130,7 @@ renderCards();
 renderDifficulty();
 renderAchievements();
 
-// ---------- AI 陪玩：右下角悬浮 NPC，复用 agent_bi 后端 ----------
+// ---------- AI 陪玩：右下角悬浮 NPC，复用 agent/museum-agent 后端 ----------
 
 const npcFab = mustQuery<HTMLElement>("#gm-agent");
 const npcPanel = mustQuery<HTMLElement>("#gm-agent-panel");
@@ -170,7 +170,7 @@ npcForm.addEventListener("submit", (event) => {
   npcInput.value = "";
   appendNpc("user", q);
   if (!npcOnline) {
-    appendNpc("bot", "⚠️ AI 陪玩未连接（端口 8300）。请先在 agent_bi/agent/museum-agent 目录运行 python server.py。");
+    appendNpc("bot", "⚠️ AI 陪玩未连接（端口 8300）。请先在 agent/museum-agent 目录运行 python server.py。");
     return;
   }
   void askNpc(q, { gameTitle: "趣味游戏中心", role: "讲解员", progress: npcContextText() }, npcHistory)

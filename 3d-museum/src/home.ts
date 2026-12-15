@@ -312,7 +312,7 @@ async function askHomeAgent(question: string) {
 
 async function guideTour() {
   if (!agentReady) {
-    appendHomeHint("⚠️ 讲解 Agent 未连接，请先启动 agent_bi 服务（端口 8300）。");
+    appendHomeHint("⚠️ 讲解 Agent 未连接，请先启动 agent/museum-agent 服务（端口 8300）。");
     return;
   }
   await askHomeAgent("请作为博物馆讲解员，先向我介绍一下这座博物馆，再推荐一条合理的参观路线。");
@@ -335,7 +335,7 @@ async function initHomeAgent() {
     homeStatus.textContent = t("agent_status_fail");
     homeStatusText.textContent = "讲解服务未连接";
     document.querySelector(".agent-embed-status")?.classList.add("offline");
-    appendHomeHint(`⚠️ ${t("agent_status_fail")}（${AGENT_BASE}）。请先在 agent_bi/agent/museum-agent 目录运行 python server.py。`);
+    appendHomeHint(`⚠️ ${t("agent_status_fail")}（${AGENT_BASE}）。请先在 agent/museum-agent 目录运行 python server.py。`);
   }
   // 内嵌对话窗默认展开
   setAgentOpen(true);

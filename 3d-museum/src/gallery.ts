@@ -2,11 +2,11 @@
 //   1) 馆藏文物图鉴：左侧「图鉴主题」侧边栏，点击主题切换该主题的三维文物陈列；
 //      右侧为三维模型高清展示 + 文物介绍，左右箭头与缩略导航点在本主题内切换文物。
 //   2) "假如文物会说话"：图鉴信息卡可点击进入居中对话面板，文物以第一人称自我介绍，
-//      游客可与文物连续对话（走 agent_bi 大模型问答）。
+//      游客可与文物连续对话（走 agent/museum-agent 大模型问答）。
 //   3) 首页讲解 Agent：默认收起为豆包式可拖动悬浮球；点击展开提问小窗，
 //      点右上角 ✕ 收起回到悬浮球模式。
 //
-// 说明：只对接 agent_bi 的 REST 接口，不修改 agent_bi 内部代码。
+// 说明：只对接 agent/museum-agent 的 REST 接口，不修改 agent/museum-agent 内部代码。
 
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";

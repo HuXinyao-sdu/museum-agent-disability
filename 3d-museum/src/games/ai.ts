@@ -1,4 +1,4 @@
-// AI 陪玩：复用 agent_bi 的 REST 接口（与 gallery.ts / home.ts 同一后端），
+// AI 陪玩：复用 agent/museum-agent 的 REST 接口（与 gallery.ts / home.ts 同一后端），
 // 让历史人物 NPC 在游戏中出题、讲解、点评。后端离线时优雅降级。
 
 const AGENT_BASE = "http://localhost:8300";

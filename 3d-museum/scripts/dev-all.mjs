@@ -26,8 +26,9 @@ function start(name, cmd, args, cwd, env = {}) {
 }
 
 console.log("正在启动前端 (vite) 与后端 (python server.py) ...");
-console.log("前端: http://127.0.0.1:5174");
-console.log("后端: http://127.0.0.1:8300");
+console.log("前端: http://127.0.0.1:5173  （展厅页 /hall.html）");
+console.log("后端: http://127.0.0.1:8300  （问答 / 动画剧本）");
+console.log("手语服务另开：MuseumSign\\start.bat → http://127.0.0.1:8765");
 console.log("按 Ctrl+C 同时停止前后端");
 
 // 前端

@@ -1,8 +1,8 @@
-// 侧边栏 Agent 桥接层：把 3D 展厅里「当前选中文物」同步给 agent_bi 的两套 Agent，
-// 并通过 agent_bi 提供的 REST 接口（README「方案 C」）实现古人角色扮演对话与儿童动画。
+// 侧边栏 Agent 桥接层：把 3D 展厅里「当前选中文物」同步给 agent/museum-agent 的两套 Agent，
+// 并通过 agent/museum-agent 提供的 REST 接口（README「方案 C」）实现古人角色扮演对话与儿童动画。
 //
-// 说明：本文件不修改 agent_bi 内部任何代码，只做「页面挂载 + 展厅联动」。
-// Agent 服务默认地址 http://localhost:8300（对应 agent_bi/agent/museum-agent/server.py）。
+// 说明：本文件不修改 agent/museum-agent 内部任何代码，只做「页面挂载 + 展厅联动」。
+// Agent 服务默认地址 http://localhost:8300（对应 agent/museum-agent/server.py）。
 // 同时备选 127.0.0.1：Windows 下 Python 服务只监听 IPv4，若浏览器对 localhost 先解析到
 // IPv6(::1) 且回退失败，会自动切换到 IPv4 地址重试。
 
@@ -157,7 +157,7 @@ async function api<T = unknown>(path: string, options?: { method?: string; body?
   throw new Error(String(lastError));
 }
 
-// 拉取 agent_bi 知识库中的全部「历史人物」。
+// 拉取 agent/museum-agent 知识库中的全部「历史人物」。
 async function loadCharacters(): Promise<AgentCharacter[]> {
   const kb = await api<Array<Record<string, unknown>>>("/api/knowledge");
   const chars = kb
@@ -1133,7 +1133,7 @@ async function bootstrap() {
         fullLink.style.display = "none";
         const message = error instanceof Error ? error.message : String(error);
         chatBox.innerHTML = "";
-        appendSystem(`⚠️ 无法连接 Agent 服务（${AGENT_BASES.join(" / ")}）。请先在 agent_bi/agent/museum-agent 目录运行：python server.py`);
+        appendSystem(`⚠️ 无法连接 Agent 服务（${AGENT_BASES.join(" / ")}）。请先在 agent/museum-agent 目录运行：python server.py`);
         if (message) {
           appendSystem(message);
         }
