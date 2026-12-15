@@ -134,7 +134,7 @@
     .pattern-item .p-desc { font-size: 13px; line-height: 1.9; color: var(--ink-soft); margin: 0; }
     .pattern-tip { position: absolute; left: 16px; bottom: 14px; z-index: 5; font-size: 13px; letter-spacing: 2px; line-height: 1.6; color: #8a6a20; background: rgba(255,252,244,0.82); padding: 7px 15px; border-radius: 999px; border: 1px solid rgba(201,169,97,0.5); pointer-events: none; opacity: .6; transition: opacity .3s ease; }
     .detail-img:has(.ag-root.open) .pattern-tip { opacity: 0; }
-    /* 金线描纹开关（金色线稿层 · 只控制线稿显隐，不影响 3D 交互） */
+    /* 纹饰框选开关（金色定位框层 · 只控制框选显隐，不影响 3D 交互） */
     .po-toggle { position: absolute; left: 16px; top: 14px; z-index: 11; font: inherit; font-size: 12px; letter-spacing: 1.6px; color: #6b4e12; background: rgba(255,250,238,0.86); border: 1px solid rgba(212,175,55,0.75); border-radius: 999px; padding: 6px 14px; cursor: pointer; backdrop-filter: blur(6px); box-shadow: 0 2px 10px rgba(107,78,18,0.12); transition: color .25s ease, border-color .25s ease, background .25s ease, opacity .25s ease; }
     .po-toggle:hover { color: #3a2a08; border-color: #d4af37; background: rgba(255,246,224,0.95); }
     .po-toggle.off { color: #9a8a68; border-color: rgba(154,138,104,0.5); }
@@ -1413,7 +1413,7 @@
       });
     }
 
-    // ---- 金线开关与「点线稿反查纹饰」 ----
+    // ---- 框选开关与「点框选反查纹饰」 ----
     function ensureOutlineToggle() {
       let btn = container.querySelector(".po-toggle");
       if (!btn) {
@@ -1424,13 +1424,13 @@
           const next = !(pOutline?.isVisible() ?? true);
           pOutline?.setVisible(next);
           btn.classList.toggle("off", !next);
-          btn.textContent = next ? "金线描纹 ON" : "金线描纹 OFF";
+          btn.textContent = next ? "纹饰框选 ON" : "纹饰框选 OFF";
         });
         container.appendChild(btn);
       }
       const on = pOutline?.isVisible() ?? true;
       btn.classList.toggle("off", !on);
-      btn.textContent = on ? "金线描纹 ON" : "金线描纹 OFF";
+      btn.textContent = on ? "纹饰框选 ON" : "纹饰框选 OFF";
     }
 
     // 点线稿（不是拖动）→ 反向高亮对应纹饰
@@ -1483,7 +1483,7 @@
       });
       const data = await resp.json();
       const answer = data.answer || data.reply || "……我这件老物件，一时想不起该怎么说。";
-      // 回答里点到某个纹饰 → 该纹饰的金线顺着笔画"长"出来，与逐字输出同步
+      // 回答里点到某个纹饰 → 该纹饰的框选就地亮起，与逐字输出同步
       if (pOutline && outlineSpots.length) {
         const hit = outlineSpots.find((s) => s.name && answer.includes(s.name));
         if (hit) window.setTimeout(() => pOutline?.flash(hit.name), 480);

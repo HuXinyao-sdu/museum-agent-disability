@@ -1,14 +1,15 @@
 /**
- * 金色线稿纹饰层（Canvas 2D 投影方案）
+ * 纹饰金色定位框层（Canvas 2D 投影方案）
  *
  * 设计要点：
  * - 单个全尺寸透明 Canvas 叠在 3D 画布上，pointer-events:none，不抢 OrbitControls 的鼠标。
  * - 纹饰锚点用模型局部坐标给出，每帧 applyMatrix4(model.matrixWorld) 后 project(camera) 得到屏幕点，
- *   所以旋转 / 缩放 / 视角变化时线稿始终锚在器身纹饰上。
- * - 线稿数据两种格式都支持：outline.points（归一化点列，-1~1）与 outline.svgPath（SVG path d）。
- *   两种格式都会先采样成折线，这样能算出真实长度，用 dash 做「描边生长」。
+ *   所以框选随旋转 / 缩放 / 视角变化始终锁在器身纹饰上。
+ * - 不再描摹纹样轮廓，而是在纹饰所在位置画「取景定位框」：四角角标 + 细虚线外框 + 极淡暖色底，
+ *   选中时加中心十字、扫描线与名称标签，未选中降到 0.2 透明度。
+ * - 框的宽高比取自纹饰几何包围盒（OutlinesSpec 的点列 / path 只用来量比例，不再直接绘制），
+ *   所以兽面偏宽、扉棱偏窄，框形跟纹饰本身对得上。
  * - 只有一个 rAF；相机 / 模型 / 动画都没变化时直接跳过绘制（静止降帧）。
- * - 数据缺失只 console.warn 跳过，不影响别的纹饰和 3D 交互。
  */
 import * as THREE from "three";
 
@@ -32,9 +33,9 @@ export interface OutlineSpotData {
   description?: string;
   /** 3D 锚点：模型局部坐标 */
   anchor: { x: number; y: number; z: number };
-  /** 线稿几何；缺省时用内置母题库按名字兜底，仍无则跳过 */
+  /** 纹饰几何；只用来推导定位框的宽高比，缺省时按名字兜底，仍无则用 1.35 */
   outline?: OutlineSpec | null;
-  /** 线稿半径 = 模型最长边 × size（默认 0.11） */
+  /** 框选半径 = 模型最长边 × size（默认 0.2） */
   size?: number;
 }
 
@@ -45,7 +46,7 @@ export interface OutlineOptions {
   spots: OutlineSpotData[];
   /** 文物主题色，只用于线稿下的暖色填充，金色主线不变 */
   themeColor?: string;
-  /** 点中线稿时回调（反向高亮用） */
+  /** 点中框选时回调（反向高亮用） */
   onPick?: (index: number) => void;
 }
 
@@ -55,7 +56,7 @@ export interface OutlineHandle {
   resize: () => void;
   setStage: (el: HTMLElement) => void;
   setActive: (index: number | null) => void;
-  /** 让某个纹饰线稿"闪一下"：生长到全亮，1.4 秒后回落到当前选中态 */
+  /** 让某个纹饰框选"闪一下"：放大到全亮，1.4 秒后回落到当前选中态 */
   flash: (indexOrName: number | string) => void;
   setVisible: (visible: boolean) => void;
   isVisible: () => boolean;
@@ -67,6 +68,8 @@ export interface OutlineHandle {
 
 const GOLD = "#D4AF37";
 const GOLD_HI = "#FFE9A8";
+/** 未选中时的透明度：太淡会像噪点，0.26 在深色底上刚好能读出来 */
+const DIM = 0.26;
 
 /* ------------------------------ SVG path 采样 ------------------------------ */
 
@@ -339,9 +342,8 @@ export function motifOutline(name: string): OutlineSpec | null {
 
 interface SpotRuntime {
   data: OutlineSpotData;
-  polylines: Pt[][];
-  /** 单位长度（局部坐标下的折线总长） */
-  lengths: number[];
+  /** 定位框宽高比（宽 / 高），由纹饰几何包围盒推导 */
+  aspect: number;
   anchorWorld: THREE.Vector3;
   progress: number;
   target: number;
@@ -374,6 +376,7 @@ export function mountPatternOutline(opts: OutlineOptions): OutlineHandle {
   let timer = 0;
   let lastKey = "";
   let paused = false;
+  let lastDrawn: unknown[] = [];
 
   const tmpA = new THREE.Vector3();
   const tmpB = new THREE.Vector3();
@@ -384,36 +387,40 @@ export function mountPatternOutline(opts: OutlineOptions): OutlineHandle {
   const boxSize = new THREE.Vector3();
   const worldBox = new THREE.Box3();
 
-  const warn = (msg: string) => {
-    // 只在开发/调试时提示，不打断渲染
-    if (typeof console !== "undefined") console.warn("[patternOutline]", msg);
-  };
-
   function buildRuntime(data: OutlineSpotData): SpotRuntime {
     const spec = data.outline || motifOutline(data.name);
     let polylines: Pt[][] = [];
     if (spec?.svgPath) polylines = samplePath(spec.svgPath);
-    else if (spec?.points && spec.points.length > 1) {
-      const pts = spec.points.map((p) => ({ x: p.x, y: p.y }));
-      if (spec.closed) pts.push({ ...pts[0] });
-      polylines = [pts];
+    else if (spec?.points && spec.points.length > 1) polylines = [spec.points.map((p) => ({ x: p.x, y: p.y }))];
+
+    // 只量比例：宽高比决定框长什么样（兽面偏宽、扉棱偏窄），不再按折线描边
+    let aspect = 1.35;
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minY = Infinity;
+    let maxY = -Infinity;
+    for (const line of polylines) {
+      for (const p of line) {
+        if (p.x < minX) minX = p.x;
+        if (p.x > maxX) maxX = p.x;
+        if (p.y < minY) minY = p.y;
+        if (p.y > maxY) maxY = p.y;
+      }
     }
-    const lengths = polylines.map((line) => {
-      let len = 0;
-      for (let i = 1; i < line.length; i += 1) len += Math.hypot(line[i].x - line[i - 1].x, line[i].y - line[i - 1].y);
-      return len;
-    });
-    const ok = polylines.length > 0 && lengths.every((l) => l > 0.01);
-    if (!ok && data.name) warn(`纹饰「${data.name}」缺少可用 outline，已跳过`);
+    const spanX = maxX - minX;
+    const spanY = maxY - minY;
+    if (Number.isFinite(spanX) && Number.isFinite(spanY) && spanX > 1e-4 && spanY > 1e-4) {
+      aspect = Math.min(2.0, Math.max(0.9, spanX / spanY));
+    }
+
     return {
       data,
-      polylines,
-      lengths,
+      aspect,
       anchorWorld: new THREE.Vector3(data.anchor.x, data.anchor.y, data.anchor.z),
       progress: 0,
       target: 0,
       flashUntil: 0,
-      ok,
+      ok: true,
     };
   }
 
@@ -424,7 +431,7 @@ export function mountPatternOutline(opts: OutlineOptions): OutlineHandle {
     // 打开页面时先让所有线稿安静地长出来一次，视觉上"被点亮"
     spots.forEach((s) => {
       s.progress = 0;
-      s.target = 0.2;
+      s.target = DIM;
     });
   }
 
@@ -458,6 +465,205 @@ export function mountPatternOutline(opts: OutlineOptions): OutlineHandle {
     return `rgba(${r}, ${g}, ${b}, 0.10)`;
   }
 
+  /** 屏幕尺度：投影「器心」与「器心正上方 1 个世界单位」，得到每世界单位对应多少像素 */
+  function computeScale(model: THREE.Object3D): { maxDim: number; pxPerUnit: number } {
+    model.updateMatrixWorld();
+    worldBox.setFromObject(model);
+    worldBox.getCenter(boxCenter);
+    worldBox.getSize(boxSize);
+    const maxDim = Math.max(boxSize.x, boxSize.y, boxSize.z) || 1;
+    camera.getWorldPosition(camPos);
+    tmpA.copy(boxCenter).project(camera);
+    tmpB.copy(boxCenter).add(tmpC.set(0, 1, 0)).project(camera);
+    const pxPerUnit = Math.max(4, Math.abs(tmpB.y - tmpA.y) * ch * 0.5);
+    return { maxDim, pxPerUnit };
+  }
+
+  /** 定位框尺寸：宽度跟模型尺度走，再按比例与舞台边界收敛 */
+  function frameSize(s: SpotRuntime, maxDim: number, pxPerUnit: number): { w: number; h: number } {
+    let w = pxPerUnit * maxDim * (s.data.size ?? 0.2) * 0.72;
+    let h = w / s.aspect;
+    const maxW = cw * 0.34;
+    const maxH = ch * 0.3;
+    if (w > maxW) {
+      w = maxW;
+      h = w / s.aspect;
+    }
+    if (h > maxH) {
+      h = maxH;
+      w = h * s.aspect;
+    }
+    if (w < 54) {
+      w = 54;
+      h = w / s.aspect;
+    }
+    return { w, h };
+  }
+
+  /** 圆角矩形路径 */
+  function roundRect(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
+    const rr = Math.max(0, Math.min(r, w / 2, h / 2));
+    g.beginPath();
+    g.moveTo(x + rr, y);
+    g.lineTo(x + w - rr, y);
+    g.quadraticCurveTo(x + w, y, x + w, y + rr);
+    g.lineTo(x + w, y + h - rr);
+    g.quadraticCurveTo(x + w, y + h, x + w - rr, y + h);
+    g.lineTo(x + rr, y + h);
+    g.quadraticCurveTo(x, y + h, x, y + h - rr);
+    g.lineTo(x, y + rr);
+    g.quadraticCurveTo(x, y, x + rr, y);
+    g.closePath();
+  }
+
+  /** 画一个纹饰的定位框选：四角角标 + 细虚线外框 + 极淡暖色底，选中加十字、扫描线与名称标签 */
+  function drawFrame(
+    g: CanvasRenderingContext2D,
+    s: SpotRuntime,
+    index: number,
+    x: number,
+    y: number,
+    box: { w: number; h: number },
+    alpha: number,
+    isActive: boolean,
+    progress: number
+  ) {
+    // 生长：框从 78% 撑开到全尺寸，配合透明度淡入
+    const pe = EASE_OUT(Math.min(1, Math.max(0, progress)));
+    const w = box.w * (0.78 + 0.22 * pe);
+    const h = box.h * (0.78 + 0.22 * pe);
+    const left = x - w / 2;
+    const top = y - h / 2;
+    if (w < 12 || h < 12) return;
+
+    // 未选中：只留四个角，安静地占位，不铺底、不描满框
+    if (!isActive) {
+      const cl0 = Math.min(w, h) * 0.26;
+      g.save();
+      g.globalAlpha = alpha;
+      g.strokeStyle = GOLD;
+      g.lineWidth = 1.2;
+      g.lineCap = "butt";
+      g.shadowColor = GOLD;
+      g.shadowBlur = 4;
+      g.beginPath();
+      g.moveTo(left, top + cl0);
+      g.lineTo(left, top);
+      g.lineTo(left + cl0, top);
+      g.moveTo(left + w - cl0, top);
+      g.lineTo(left + w, top);
+      g.lineTo(left + w, top + cl0);
+      g.moveTo(left + w, top + h - cl0);
+      g.lineTo(left + w, top + h);
+      g.lineTo(left + w - cl0, top + h);
+      g.moveTo(left + cl0, top + h);
+      g.lineTo(left, top + h);
+      g.lineTo(left, top + h - cl0);
+      g.stroke();
+      g.restore();
+      return;
+    }
+
+    // 1) 框内极淡的暖色底，标出「被圈住的范围」
+    g.save();
+    g.globalAlpha = alpha;
+    g.fillStyle = "rgba(212, 175, 55, 0.10)";
+    roundRect(g, left, top, w, h, 3);
+    g.fill();
+    g.restore();
+
+    // 2) 细虚线外框，把范围交代清楚但不抢主角
+    g.save();
+    g.globalAlpha = alpha * 0.5;
+    g.strokeStyle = GOLD;
+    g.lineWidth = 1;
+    g.setLineDash([4, 5]);
+    roundRect(g, left, top, w, h, 3);
+    g.stroke();
+    g.setLineDash([]);
+    g.restore();
+
+    // 3) 四角定位角标（主体）
+    const cl = Math.min(w, h) * 0.3;
+    g.save();
+    g.globalAlpha = alpha;
+    g.strokeStyle = GOLD_HI;
+    g.lineWidth = 2.2;
+    g.lineCap = "butt";
+    g.shadowColor = GOLD;
+    g.shadowBlur = 12;
+    g.beginPath();
+    g.moveTo(left, top + cl);
+    g.lineTo(left, top);
+    g.lineTo(left + cl, top);
+    g.moveTo(left + w - cl, top);
+    g.lineTo(left + w, top);
+    g.lineTo(left + w, top + cl);
+    g.moveTo(left + w, top + h - cl);
+    g.lineTo(left + w, top + h);
+    g.lineTo(left + w - cl, top + h);
+    g.moveTo(left + cl, top + h);
+    g.lineTo(left, top + h);
+    g.lineTo(left, top + h - cl);
+    g.stroke();
+    g.restore();
+
+    // 4) 选中：中心十字
+    g.save();
+    g.globalAlpha = alpha * 0.85;
+    g.strokeStyle = GOLD_HI;
+    g.lineWidth = 1;
+    g.shadowColor = GOLD;
+    g.shadowBlur = 8;
+    const cr = Math.min(4.5, w * 0.07);
+    g.beginPath();
+    g.moveTo(x - cr, y);
+    g.lineTo(x + cr, y);
+    g.moveTo(x, y - cr);
+    g.lineTo(x, y + cr);
+    g.stroke();
+    g.restore();
+
+    // 5) 选中：一道自上而下的扫描线，强化「正在定位」的观感
+    if (pe < 0.995) {
+      const sy = top + h * pe;
+      g.save();
+      g.globalAlpha = alpha * 0.55 * (1 - pe);
+      g.strokeStyle = GOLD_HI;
+      g.lineWidth = 1;
+      g.shadowColor = GOLD;
+      g.shadowBlur = 10;
+      g.beginPath();
+      g.moveTo(left + 2, sy);
+      g.lineTo(left + w - 2, sy);
+      g.stroke();
+      g.restore();
+    }
+
+    // 6) 选中：名称标签（编号与 3D 标注点一致）
+    const label = `${index + 1} · ${s.data.name}`;
+    g.save();
+    g.font = "600 11px 'Songti SC', 'Noto Serif SC', 'Source Han Serif SC', serif";
+    const tw = g.measureText(label).width;
+    const pw = tw + 14;
+    const ph = 18;
+    let lx = left;
+    let ly = top - ph - 7;
+    if (ly < 2) ly = top + h + 7;
+    lx = Math.min(Math.max(2, lx), Math.max(2, cw - pw - 2));
+    g.globalAlpha = Math.min(1, alpha + 0.12);
+    g.fillStyle = "rgba(20, 15, 10, 0.86)";
+    roundRect(g, lx, ly, pw, ph, 4);
+    g.fill();
+    g.strokeStyle = "rgba(212, 175, 55, 0.55)";
+    g.lineWidth = 1;
+    g.stroke();
+    g.fillStyle = GOLD_HI;
+    g.textBaseline = "middle";
+    g.fillText(label, lx + 7, ly + ph / 2 + 0.5);
+    g.restore();
+  }
+
   /** 每帧绘制；返回是否有动画在跑 */
   function draw(): boolean {
     if (!ctx) return false;
@@ -466,37 +672,32 @@ export function mountPatternOutline(opts: OutlineOptions): OutlineHandle {
     ctx.clearRect(0, 0, cw, ch);
     if (!model || !spots.length) return false;
 
-    model.updateMatrixWorld();
-    worldBox.setFromObject(model);
-    worldBox.getCenter(boxCenter);
-    worldBox.getSize(boxSize);
-    const maxDim = Math.max(boxSize.x, boxSize.y, boxSize.z) || 1;
-
-    camera.getWorldPosition(camPos);
-
-    // 屏幕尺度：投影「器心」与「器心正上方 1 个世界单位」，得到每世界单位对应多少像素
-    tmpA.copy(boxCenter).project(camera);
-    tmpB.copy(boxCenter).add(tmpC.set(0, 1, 0)).project(camera);
-    const pxPerUnit = Math.max(4, Math.abs(tmpB.y - tmpA.y) * ch * 0.5);
+    const { maxDim, pxPerUnit } = computeScale(model);
+    const boxCenterRef = boxCenter;
 
     let animating = false;
-    const drawList: { s: SpotRuntime; x: number; y: number; scale: number; alpha: number }[] = [];
+    const drawList: { s: SpotRuntime; i: number; x: number; y: number; w: number; h: number; alpha: number }[] = [];
 
-    for (const s of spots) {
+    for (let i = 0; i < spots.length; i += 1) {
+      const s = spots[i];
       if (!s.ok) continue;
       tmpA.copy(s.anchorWorld).applyMatrix4(model.matrixWorld);
       // 背面剔除：器心→锚点 与 相机方向 的点积
-      dir.copy(tmpA).sub(boxCenter).normalize();
+      dir.copy(tmpA).sub(boxCenterRef).normalize();
       tmpB.copy(camPos).sub(tmpA).normalize();
       const facing = dir.dot(tmpB);
       const ndc = tmpC.copy(s.anchorWorld).applyMatrix4(model.matrixWorld).project(camera);
-      if (ndc.z > 1 || facing < -0.05) continue;
+      if (ndc.z > 1) continue;
+      // 背面剔除只对外科般飞着的框生效；当前选中的那一个即使转到背面也要画，
+      // 否则右侧面板写着「第 1 处 · 卷角羊首」，画面上却什么都没高亮。
+      const sel = active === i;
+      if (!sel && facing < -0.02) continue;
 
       const x = (ndc.x * 0.5 + 0.5) * cw;
       const y = (-ndc.y * 0.5 + 0.5) * ch;
-      const radius = pxPerUnit * maxDim * (s.data.size ?? 0.2);
-      const back = facing < 0.16 ? 0.35 : 1;
-      drawList.push({ s, x, y, scale: radius, alpha: back });
+      const { w, h } = frameSize(s, maxDim, pxPerUnit);
+      const back = sel ? 1 : facing < 0.16 ? 0.4 : 1;
+      drawList.push({ s, i, x, y, w, h, alpha: back });
     }
 
     if (!drawList.length) return false;
@@ -508,10 +709,12 @@ export function mountPatternOutline(opts: OutlineOptions): OutlineHandle {
       return ai - bi;
     });
 
+    lastDrawn = drawList.map((d) => ({ i: d.i, x: Math.round(d.x), y: Math.round(d.y), w: Math.round(d.w), h: Math.round(d.h) }));
+
     for (const item of drawList) {
-      const { s, x, y, scale } = item;
+      const { s, i, x, y, w, h } = item;
       const isActive = active !== null && spots[active] === s;
-      const targetAlpha = visible ? (isActive ? 1 : 0.2) * fade * item.alpha : 0;
+      const targetAlpha = visible ? (isActive ? 1 : DIM) * fade * item.alpha : 0;
       if (Math.abs(s.progress - s.target) > 0.001) animating = true;
       s.progress += (s.target - s.progress) * 0.14;
       if (Math.abs(s.target - s.progress) < 0.004) s.progress = s.target;
@@ -520,62 +723,7 @@ export function mountPatternOutline(opts: OutlineOptions): OutlineHandle {
       const alpha = targetAlpha * Math.min(1, s.progress * 1.4);
       if (alpha <= 0.01) continue;
 
-      // 统一用 translate(x,y) + scale(scale) 落到投影点：坐标只算一次，线宽/虚线再按 scale 反算，
-      // 保证锚点、线稿与 3D 画布始终严丝合缝
-      const lw = (isActive ? 2 : 1.6) / scale;
-      const lwHi = 0.9 / scale;
-
-      // 半透明暖色垫底，"被点亮"的观感
-      ctx.save();
-      ctx.translate(x, y);
-      ctx.scale(scale, scale);
-      ctx.globalAlpha = alpha * 0.9;
-      ctx.beginPath();
-      for (const line of s.polylines) {
-        ctx.moveTo(line[0].x, line[0].y);
-        for (let i = 1; i < line.length; i += 1) ctx.lineTo(line[i].x, line[i].y);
-      }
-      ctx.fillStyle = themeFill();
-      ctx.fill();
-      ctx.restore();
-
-      // 金色描边 + 发光，带 dash 生长
-      ctx.save();
-      ctx.translate(x, y);
-      ctx.scale(scale, scale);
-      ctx.globalAlpha = alpha;
-      ctx.strokeStyle = GOLD;
-      ctx.lineWidth = lw;
-      ctx.lineJoin = "round";
-      ctx.lineCap = "round";
-      ctx.shadowColor = GOLD;
-      ctx.shadowBlur = isActive ? 10 : 6;
-      for (let li = 0; li < s.polylines.length; li += 1) {
-        const line = s.polylines[li];
-        const lenLocal = s.lengths[li];
-        const lenPx = lenLocal * scale;
-        if (lenPx < 2) continue;
-        const p = EASE_OUT(Math.min(1, s.progress));
-        ctx.setLineDash([lenLocal, lenLocal]);
-        ctx.lineDashOffset = lenLocal * (1 - p);
-        ctx.beginPath();
-        ctx.moveTo(line[0].x, line[0].y);
-        for (let i = 1; i < line.length; i += 1) ctx.lineTo(line[i].x, line[i].y);
-        ctx.stroke();
-        // 高光细线，叠一道更亮的窄描边
-        if (isActive && p > 0.98) {
-          ctx.save();
-          ctx.shadowBlur = 0;
-          ctx.strokeStyle = GOLD_HI;
-          ctx.globalAlpha = alpha * 0.5;
-          ctx.lineWidth = lwHi;
-          ctx.setLineDash([]);
-          ctx.stroke();
-          ctx.restore();
-        }
-      }
-      ctx.setLineDash([]);
-      ctx.restore();
+      drawFrame(ctx, s, i, x, y, { w, h }, alpha, isActive, s.progress);
     }
     return animating;
   }
@@ -620,7 +768,7 @@ export function mountPatternOutline(opts: OutlineOptions): OutlineHandle {
   function setActive(index: number | null) {
     active = index;
     spots.forEach((s, i) => {
-      s.target = i === index ? 1 : 0.2;
+      s.target = i === index ? 1 : DIM;
     });
     kick();
   }
@@ -637,7 +785,7 @@ export function mountPatternOutline(opts: OutlineOptions): OutlineHandle {
     s.flashUntil = performance.now() + 1400;
     window.setTimeout(() => {
       if (active !== idx) {
-        s.target = 0.2;
+        s.target = DIM;
         kick();
       }
     }, 1400);
@@ -648,7 +796,7 @@ export function mountPatternOutline(opts: OutlineOptions): OutlineHandle {
     visible = v;
     fade = v ? 1 : 0;
     spots.forEach((s) => {
-      s.target = v ? (active !== null && spots[active] === s ? 1 : 0.2) : 0;
+      s.target = v ? (active !== null && spots[active] === s ? 1 : DIM) : 0;
     });
     kick();
   }
@@ -659,21 +807,35 @@ export function mountPatternOutline(opts: OutlineOptions): OutlineHandle {
     const rect = canvas.getBoundingClientRect();
     const mx = clientX - rect.left;
     const my = clientY - rect.top;
+    const { maxDim, pxPerUnit } = computeScale(model);
+    // 落在框里就算命中；多个框重叠时取面积最小的那个（更精确的那个）
     let best = -1;
-    let bestD = 48; // 命中半径（CSS 像素）
-    spots.forEach((s, i) => {
-      if (!s.ok) return;
+    let bestArea = Infinity;
+    let nearest = -1;
+    let nearestD = 34; // 兜底：贴得很近但没完全落框
+    for (let i = 0; i < spots.length; i += 1) {
+      const s = spots[i];
+      if (!s.ok) continue;
       tmpA.copy(s.anchorWorld).applyMatrix4(model.matrixWorld).project(camera);
-      if (tmpA.z > 1) return;
+      if (tmpA.z > 1) continue;
       const x = (tmpA.x * 0.5 + 0.5) * rect.width;
       const y = (-tmpA.y * 0.5 + 0.5) * rect.height;
-      const d = Math.hypot(x - mx, y - my);
-      if (d < bestD) {
-        bestD = d;
-        best = i;
+      const { w, h } = frameSize(s, maxDim, pxPerUnit);
+      if (Math.abs(mx - x) <= w / 2 + 6 && Math.abs(my - y) <= h / 2 + 6) {
+        const area = w * h;
+        if (area < bestArea) {
+          bestArea = area;
+          best = i;
+        }
+      } else {
+        const d = Math.hypot(x - mx, y - my);
+        if (d < nearestD) {
+          nearestD = d;
+          nearest = i;
+        }
       }
-    });
-    return best;
+    }
+    return best >= 0 ? best : nearest;
   }
 
   const onVisibility = () => {
@@ -701,6 +863,30 @@ export function mountPatternOutline(opts: OutlineOptions): OutlineHandle {
     lastKey = "";
     kick();
   }
+
+  /* DEBUG: 供 CDP 读取，确认投影结果 */
+  (window as unknown as Record<string, unknown>).__poDebug = () => ({
+    cw,
+    ch,
+    active,
+    spots: spots.map((s, i) => {
+      const m = opts.getModel();
+      if (!m) return { i, name: s.data.name };
+      const v = new THREE.Vector3(s.anchorWorld.x, s.anchorWorld.y, s.anchorWorld.z)
+        .applyMatrix4(m.matrixWorld)
+        .project(camera);
+      return {
+        i,
+        name: s.data.name,
+        x: Math.round((v.x * 0.5 + 0.5) * cw),
+        y: Math.round((-v.y * 0.5 + 0.5) * ch),
+        z: +v.z.toFixed(3),
+        progress: +s.progress.toFixed(2),
+        aspect: +s.aspect.toFixed(2),
+      };
+    }),
+    drawn: lastDrawn,
+  });
 
   return {
     update: () => {
