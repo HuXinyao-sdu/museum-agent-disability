@@ -5,6 +5,7 @@ import { worldArtifacts, type WorldArtifact } from "./worldArtifacts";
 import { fetchArtifactManifest, publishArtifactSelection } from "./artifactManifest";
 import { initAgentSidebar, syncArtifactToAgent } from "./agentBridge";
 import { initSignPane } from "./signWindow";
+import { utteranceFor } from "./voice";
 import "./styles.css";
 
 function mustQuery<T extends Element>(selector: string) {
@@ -672,9 +673,12 @@ function readArtifactIntro() {
     return;
   }
   const text = `${infoTitle.textContent}。${infoCopy.textContent}`;
-  const utterance = new SpeechSynthesisUtterance(text);
-  utterance.lang = "zh-CN";
-  utterance.rate = 0.95;
+  // 主厅简介用「男中音沉稳」这一档，与纹饰讲解（女声自然）、影像旁白各自区分
+  const utterance = utteranceFor(text, "hall");
+  if (!utterance) {
+    infoRead.textContent = "⚠ 不支持";
+    return;
+  }
   utterance.onend = stopReading;
   utterance.onerror = stopReading;
   window.speechSynthesis.cancel();

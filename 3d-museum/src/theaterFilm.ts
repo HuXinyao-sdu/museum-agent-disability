@@ -6,6 +6,8 @@
 // 切镜只是把 B 层淡入、A 层淡出，不再出现「黑场等一下」的停顿。
 // 播放期间通过 theater-film 事件通知主场景暂停 3D 渲染，把 GPU 让给视频解码。
 
+import { utteranceFor } from "./voice";
+
 export type FilmShot = {
   n: number;
   sec: number;
@@ -202,12 +204,9 @@ function bindChrome(args: {
     if (!canSpeak || !soundOn || !text) return;
     try {
       window.speechSynthesis.cancel();
-      const u = new SpeechSynthesisUtterance(text);
-      u.lang = "zh-CN";
-      u.rate = 0.96;
-      const voices = window.speechSynthesis.getVoices();
-      const zh = voices.find((v) => /zh[-_]CN/i.test(v.lang)) ?? voices.find((v) => /^zh/i.test(v.lang));
-      if (zh) u.voice = zh;
+      // 影像旁白走独立一档男声（与主厅简介、纹饰讲解都不同）
+      const u = utteranceFor(text, "film");
+      if (!u) return;
       window.speechSynthesis.speak(u);
     } catch {
       /* 语音不可用就不发声 */
@@ -559,12 +558,8 @@ function createShotPlayer(film: Film, opts: { onClose?: () => void } = {}): Film
     if (!canSpeak || !soundOn || !text) return;
     try {
       window.speechSynthesis.cancel();
-      const u = new SpeechSynthesisUtterance(text);
-      u.lang = "zh-CN";
-      u.rate = 0.96;
-      const voices = window.speechSynthesis.getVoices();
-      const zh = voices.find((v) => /zh[-_]CN/i.test(v.lang)) ?? voices.find((v) => /^zh/i.test(v.lang));
-      if (zh) u.voice = zh;
+      const u = utteranceFor(text, "film");
+      if (!u) return;
       window.speechSynthesis.speak(u);
     } catch {
       /* 语音不可用就不发声，不影响画面 */

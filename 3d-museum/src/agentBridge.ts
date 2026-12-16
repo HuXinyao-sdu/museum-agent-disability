@@ -15,6 +15,7 @@ import { resolveStageScene, plateUrl } from "./stageBackdrop";
 import { attachFilmMode, type FilmModeHandle } from "./theaterFilm";
 import { getCloudVoiceProfile, type VoiceProfile } from "./voiceProfiles";
 import { prepareMiniMax, playBrowserSpeech, stopSpeech, type PreparedSpeech } from "./tts";
+import { pickCharacterVoice, pickVoiceFor } from "./voice";
 import { parseActMarkers } from "./puppetAct";
 
 // 预加载浏览器 TTS voice 列表，避免首次说话延迟
@@ -299,7 +300,11 @@ async function speakAsChar(text: string, char: AgentCharacter) {
       console.warn("[tts] MiniMax 合成失败，回退浏览器语音：", e);
     }
   }
-  await playBrowserSpeech(cleanText, { rate: v.rate, pitch: v.pitch, voice: pickVoice(v.voiceName) });
+  await playBrowserSpeech(cleanText, {
+    rate: v.rate,
+    pitch: v.pitch,
+    voice: pickCharacterVoice(char.title || char.id, v.voiceName.startsWith("女")) ?? pickVoice(v.voiceName),
+  });
 }
 
 // 预处理 TTS 文本：长专有名词前后加停顿，避免拆字读
@@ -1002,6 +1007,10 @@ async function playShadowTheater(script: string, playBtn: HTMLButtonElement, sto
     // TTS 朗读：先合成拿到真实时长，再用时长对齐文物点亮与动作节奏
     const cleanText = preprocessTtsText(spoken);
     const voice = getVoiceForLine(line, charA, charB);
+    // 旁白单独一档，人物按各自名字分音色；都不走「全站同一把嗓子」
+    const browserVoice = line.isNarration
+      ? pickVoiceFor("narrator")
+      : pickCharacterVoice(line.speaker, voice.voiceName.startsWith("女")) ?? pickVoice(voice.voiceName);
     let prepared: PreparedSpeech | null = null;
     if (voice.profile) {
       try {
@@ -1037,7 +1046,7 @@ async function playShadowTheater(script: string, playBtn: HTMLButtonElement, sto
       await playBrowserSpeech(cleanText, {
         rate: voice.rate,
         pitch: voice.pitch,
-        voice: pickVoice(voice.voiceName),
+        voice: browserVoice,
         onStart: kick,
       });
     }
