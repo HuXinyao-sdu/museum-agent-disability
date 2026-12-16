@@ -10,6 +10,8 @@ import hashlib
 import json
 import os
 import re
+import shutil
+import subprocess
 import sys
 import threading
 import urllib.error
@@ -50,6 +52,8 @@ def load_config():
 
 
 def save_config(cfg):
+    # 密钥不落 config.json（该文件入库公开）：保存前一律剔除，密钥只存 data/secrets.json
+    cfg = {k: v for k, v in cfg.items() if k != "api_key"}
     with LOCK:
         os.makedirs(os.path.dirname(CONFIG_FILE), exist_ok=True)
         tmp = CONFIG_FILE + ".tmp"
@@ -96,6 +100,32 @@ def ark_api_key():
     return (_load_secrets().get("ark_api_key") or "").strip()
 
 
+def zhipu_api_key(cfg=None):
+    """智谱密钥：环境变量 > data/secrets.json（本地，不入库）> config.api_key（兼容旧文件）。
+
+    config.json 会被提交到公开仓库，因此新写入的密钥一律进 secrets.json。
+    """
+    key = (os.environ.get("ZHIPU_API_KEY") or "").strip()
+    if key:
+        return key
+    key = (_load_secrets().get("zhipu_api_key") or "").strip()
+    if key:
+        return key
+    return (((cfg or {}).get("api_key") or "")).strip()
+
+
+def save_secret(name, value):
+    """把单个密钥写进 data/secrets.json（保留其它键），文件已在 .gitignore 中。"""
+    with LOCK:
+        data = _load_secrets()
+        data[name] = value
+        os.makedirs(os.path.dirname(SECRETS_FILE), exist_ok=True)
+        tmp = SECRETS_FILE + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False, indent=2)
+        os.replace(tmp, SECRETS_FILE)
+
+
 def llm_target(cfg):
     """返回 (base_url, api_key, 默认模型)。
 
@@ -104,13 +134,49 @@ def llm_target(cfg):
     """
     provider = (cfg.get("llm_provider") or "zhipu").strip().lower()
     if provider == "ark":
-        key = ark_api_key() or (cfg.get("api_key") or "")
+        key = ark_api_key()
         return ARK_BASE_URL, key, (cfg.get("ark_model") or ARK_DEFAULT_MODEL)
     return (
         (cfg.get("base_url") or "").rstrip("/"),
-        (cfg.get("api_key") or "").strip(),
+        zhipu_api_key(cfg),
         (cfg.get("model") or "qwen-plus"),
     )
+
+EDGE_TTS_PYTHON_CACHE = {"checked": False, "python": None}
+
+
+def edge_tts_python():
+    """找一个真正装了 edge_tts 的解释器。
+
+    顺序：环境变量 EDGE_TTS_PYTHON > 当前解释器 sys.executable > PATH 里的 python/python3/py。
+    找不到返回 None，由调用方回 503 并说明原因，避免直接抛 ModuleNotFoundError。
+    """
+    if EDGE_TTS_PYTHON_CACHE["checked"]:
+        return EDGE_TTS_PYTHON_CACHE["python"]
+    candidates = []
+    env_python = (os.environ.get("EDGE_TTS_PYTHON") or "").strip()
+    if env_python:
+        candidates.append(env_python)
+    candidates.append(sys.executable)
+    for name in ("python", "python3", "py"):
+        found = shutil.which(name)
+        if found:
+            candidates.append(found)
+    picked = None
+    for exe in candidates:
+        if not exe or not os.path.exists(exe):
+            continue
+        try:
+            probe = subprocess.run([exe, "-c", "import edge_tts"], capture_output=True, timeout=20)
+        except (OSError, subprocess.SubprocessError):
+            continue
+        if probe.returncode == 0:
+            picked = exe
+            break
+    EDGE_TTS_PYTHON_CACHE["checked"] = True
+    EDGE_TTS_PYTHON_CACHE["python"] = picked
+    return picked
+
 
 def minimax_tts(text, voice_id, speed=1.0, pitch=0, emotion="neutral", model="speech-02-hd", timeout=30):
     """调用 MiniMax t2a_v2，返回 mp3 字节。失败抛 RuntimeError（带 upstream 原因）。"""
@@ -378,7 +444,7 @@ def character_system_prompt(role, style="classic"):
 def llm_complete(question, context_blocks, history, role=None, style="classic"):
     """调用 OpenAI 兼容 /chat/completions 接口，返回生成文本"""
     cfg = load_config()
-    if not cfg.get("api_key"):
+    if not llm_target(cfg)[1]:
         raise RuntimeError("未配置 API Key")
     # 构造上下文：普通知识 + 历史人物资料
     blocks = list(context_blocks)
@@ -535,6 +601,14 @@ def generate_suggestions(question, top_entries, answer="", role=None):
     return out
 
 
+def _vague_hall_name(name):
+    """「博物馆 / 本馆 / 全馆」这类泛指不是具体展厅，不能当 XX馆 处理。"""
+    n = (name or "").strip()
+    if n in ("", "馆", "厅", "场馆", "展厅"):
+        return True
+    return any(v in n for v in ("博物馆", "本馆", "全馆", "我馆", "贵馆", "该馆", "各馆"))
+
+
 def chat_answer(question, history=None, mode=None, current_hall=None, role=None, style="classic"):
     kb = load_kb()
     q = (question or "").strip()
@@ -563,7 +637,7 @@ def chat_answer(question, history=None, mode=None, current_hall=None, role=None,
                 "suggested_questions": ["博物馆有哪些展厅？", "开放时间是？", "馆藏有哪些文物？"]}
 
     cfg = load_config()
-    use_llm = (mode or cfg.get("mode") or "llm") == "llm" and bool(cfg.get("api_key"))
+    use_llm = (mode or cfg.get("mode") or "llm") == "llm" and bool(llm_target(cfg)[1])
 
     # ---------------- 意图识别：场馆导览 ----------------
 
@@ -587,6 +661,9 @@ def chat_answer(question, history=None, mode=None, current_hall=None, role=None,
         # 更宽松的匹配：问题包含「馆」+「文物/展品/藏品」
         if "馆" in q and any(k in q for k in ("文物", "藏品", "展品", "东西")):
             hall_match = re.search(r"(.*?(?:馆|厅|展厅|场馆))", q)
+    if hall_match and _vague_hall_name(hall_match.group(1)):
+        # 「博物馆有哪些文物」这类泛指走下面的全馆清单分支，不当成某个展厅
+        hall_match = None
     if hall_match:
         hall_name = hall_match.group(1).strip()
         # 在知识库中找最匹配的场馆名
@@ -642,8 +719,16 @@ def chat_answer(question, history=None, mode=None, current_hall=None, role=None,
                 "suggested_questions": ["博物馆有哪些展厅？", "最值得看的文物是哪些？"],
             }
 
+    named_artifact = next(
+        (e for e in kb
+         if e.get("category") == "文物藏品" and (e.get("title") or "") and e["title"] in q),
+        None,
+    )
     # 意图：列出所有文物
-    list_intent = (("有哪些" in q or "什么文物" in q or "什么藏品" in q or "展出什么" in q
+    # 注意：问题里已点名某件展品时（如「马踏飞燕是什么文物」）不能走清单分支，
+    # 否则子串「什么文物」会把具体提问吞掉，直接返回全馆 60 件列表。
+    named_entry = named_artifact is not None
+    list_intent = (not named_entry) and (("有哪些" in q or "什么文物" in q or "什么藏品" in q or "展出什么" in q
                     or "都有什么" in q or "展品列表" in q)
                    and any(k in q for k in ("文物", "藏品", "展品", "展览")))
     if list_intent:
@@ -652,6 +737,7 @@ def chat_answer(question, history=None, mode=None, current_hall=None, role=None,
             lines = "\n".join(f"· {e['title']}" for e in arts)
             return {
                 "answer": f"本馆目前共收录 {len(arts)} 件/组文物的讲解资料：\n{lines}\n\n您可以直接说出文物名称，我会为您详细讲解。",
+                "mode": "local",
                 "matched": None,
                 "confidence": 1.0,
                 "references": [{"title": e["title"], "score": 1.0} for e in arts[:5]],
@@ -660,6 +746,7 @@ def chat_answer(question, history=None, mode=None, current_hall=None, role=None,
         return {
             "answer": ("知识库中还没有收录文物资料。请点击顶部「知识库管理」→「新增条目」，"
                        "分类选择「文物藏品」，填写名称、关键词和讲解词。添加完成后，您直接说出文物名称即可收听讲解。"),
+            "mode": "local",
             "matched": None,
             "confidence": 0.0,
             "references": [],
@@ -689,6 +776,12 @@ def chat_answer(question, history=None, mode=None, current_hall=None, role=None,
             scored = [x for x in scored if x[1] is not current_entry]
             scored.insert(0, (1.6, current_entry))
         scored = scored[:3]
+    elif named_artifact:
+        # 问题里点名了某件文物时，把它顶到第一位，避免「青铜象尊是什么藏品」
+        # 这类问法被「青铜馆」等展厅条目抢走 matched / references。
+        scored = [x for x in scored if x[1] is not named_artifact]
+        scored.insert(0, (1.6, named_artifact))
+        scored = scored[:3]
     references = [{"title": e["title"], "score": round(s, 3), "category": e.get("category"),
                    "content": e.get("content", "")} for s, e in scored if s > 0]
 
@@ -704,13 +797,17 @@ def chat_answer(question, history=None, mode=None, current_hall=None, role=None,
         try:
             answer = llm_complete(q, top, history, role=role_entry, style=style)
             best_score = scored[0][0] if scored else 0
+            # 只有足够强的命中才对外报 matched / references，
+            # 避免「今天济南天气」这类问题被「秦琼（济南人）」之类的弱相关条目挂上参考。
+            strong = best_score >= 0.45
             return {
                 "answer": answer,
                 "mode": "llm",
-                "matched": {"id": top[0].get("id"), "title": top[0].get("title"),
-                            "category": top[0].get("category")},
+                "matched": ({"id": top[0].get("id"), "title": top[0].get("title"),
+                             "category": top[0].get("category")} if strong else None),
                 "confidence": round(min(1.0, best_score / 1.6), 2),
-                "references": [{"title": r["title"], "score": r["score"]} for r in references[:3]],
+                "references": ([{"title": r["title"], "score": r["score"]} for r in references[:3]]
+                               if strong else []),
                 "suggested_questions": generate_suggestions(q, top, answer, role_entry),
             }
         except RuntimeError as e:
@@ -1474,7 +1571,7 @@ def generate_theater(char_a_id, char_b_id, topic, style="classic", model=None):
     ]
 
     cfg = load_config()
-    use_llm = bool(cfg.get("api_key")) and (cfg.get("mode") or "llm") == "llm"
+    use_llm = bool(llm_target(cfg)[1]) and (cfg.get("mode") or "llm") == "llm"
 
     if use_llm:
         # 剧场优先用更适合写戏的模型（config.theater_model），不可用时回退到默认模型
@@ -1644,10 +1741,14 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json(load_kb())
         elif path == "/api/config":
             cfg = load_config()
-            key = cfg.get("api_key", "")
+            key = zhipu_api_key(cfg)
             self.send_json({
                 "has_api_key": bool(key),
                 "api_key_masked": (key[:4] + "****" + key[-4:]) if len(key) > 8 else ("****" if key else ""),
+                "key_source": ("env" if (os.environ.get("ZHIPU_API_KEY") or "").strip()
+                               else "secrets" if (_load_secrets().get("zhipu_api_key") or "").strip()
+                               else "config" if (cfg.get("api_key") or "").strip()
+                               else "none"),
                 "base_url": cfg.get("base_url", ""),
                 "model": cfg.get("model", ""),
                 "mode": cfg.get("mode", "llm"),
@@ -1811,11 +1912,18 @@ class Handler(BaseHTTPRequestHandler):
                 elif provider == "minimax":
                     self.send_json({"error": "未配置 MINIMAX_API_KEY"}, 503)
                     return
+            tts_python = edge_tts_python()
+            if not tts_python:
+                self.send_json({
+                    "error": "未找到已安装 edge-tts 的 Python 解释器：请执行 pip install edge-tts，"
+                             "或用环境变量 EDGE_TTS_PYTHON 指定解释器路径（当前请求不影响 MiniMax 语音）"
+                }, 503)
+                return
             try:
                 tmp = tempfile.NamedTemporaryFile(suffix=".mp3", delete=False)
                 tmp.close()
-                cmd = ["python", "-m", "edge_tts", "--voice", voice, "--rate", rate, "--text", text, "--write-media", tmp.name]
-                r = subprocess.run(cmd, capture_output=True, timeout=20)
+                cmd = [tts_python, "-m", "edge_tts", "--voice", voice, "--rate", rate, "--text", text, "--write-media", tmp.name]
+                r = subprocess.run(cmd, capture_output=True, timeout=25)
                 if r.returncode != 0:
                     self.send_json({"error": f"edge-tts failed: {r.stderr.decode('utf-8', errors='ignore')}"}, 500)
                     return
@@ -1840,10 +1948,12 @@ class Handler(BaseHTTPRequestHandler):
                 if k in data and data[k] is not None:
                     cfg[k] = data[k]
             # API Key：仅当显式传入非空值时更新（避免误清空）
+            # API Key：只写 data/secrets.json（不入库），config.json 永不保存密钥
             if isinstance(data.get("api_key"), str) and data["api_key"].strip():
-                cfg["api_key"] = data["api_key"].strip()
+                save_secret("zhipu_api_key", data["api_key"].strip())
             if data.get("clear_api_key"):
-                cfg["api_key"] = ""
+                save_secret("zhipu_api_key", "")
+            cfg.pop("api_key", None)
             try:
                 cfg["temperature"] = float(cfg.get("temperature") or 0.3)
             except (TypeError, ValueError):
@@ -1851,7 +1961,7 @@ class Handler(BaseHTTPRequestHandler):
             if cfg.get("mode") not in ("llm", "local"):
                 cfg["mode"] = "llm"
             save_config(cfg)
-            self.send_json({"ok": True, "has_api_key": bool(cfg.get("api_key"))})
+            self.send_json({"ok": True, "has_api_key": bool(zhipu_api_key(cfg))})
         else:
             self.send_json({"error": "not found"}, 404)
 
