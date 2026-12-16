@@ -720,8 +720,7 @@ def chat_answer(question, history=None, mode=None, current_hall=None, role=None,
             }
 
     named_artifact = next(
-        (e for e in kb
-         if e.get("category") == "文物藏品" and (e.get("title") or "") and e["title"] in q),
+        (e for e in kb if (e.get("title") or "") and e["title"] in q),
         None,
     )
     # 意图：列出所有文物
@@ -777,10 +776,10 @@ def chat_answer(question, history=None, mode=None, current_hall=None, role=None,
             scored.insert(0, (1.6, current_entry))
         scored = scored[:3]
     elif named_artifact:
-        # 问题里点名了某件文物时，把它顶到第一位，避免「青铜象尊是什么藏品」
+        # 问题里点名了某件文物时，把它顶到第一位（分数给足），避免「青铜象尊是什么藏品」
         # 这类问法被「青铜馆」等展厅条目抢走 matched / references。
         scored = [x for x in scored if x[1] is not named_artifact]
-        scored.insert(0, (1.6, named_artifact))
+        scored.insert(0, (5.0, named_artifact))
         scored = scored[:3]
     references = [{"title": e["title"], "score": round(s, 3), "category": e.get("category"),
                    "content": e.get("content", "")} for s, e in scored if s > 0]
@@ -797,9 +796,9 @@ def chat_answer(question, history=None, mode=None, current_hall=None, role=None,
         try:
             answer = llm_complete(q, top, history, role=role_entry, style=style)
             best_score = scored[0][0] if scored else 0
-            # 只有足够强的命中才对外报 matched / references，
-            # 避免「今天济南天气」这类问题被「秦琼（济南人）」之类的弱相关条目挂上参考。
-            strong = best_score >= 0.45
+            # 只有问题里确实点名了条目（或前端锁定了当前展品）才对外报 matched / references，
+            # 避免「今天济南天气」被「秦琼（济南人）」这类关键词弱相关条目挂上参考。
+            strong = named_artifact is not None or current_entry is not None
             return {
                 "answer": answer,
                 "mode": "llm",
